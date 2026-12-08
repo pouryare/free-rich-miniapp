@@ -4,7 +4,7 @@
  */
 import { db } from "sdk";
 import { eq, and } from "sdk/db";
-import { inbox, library, history } from "../schema.js";
+import { inbox, library, history, mediaFiles } from "../schema.js";
 
 export async function addInbox(userId, text, url) {
   const createdAt = Math.floor(Date.now() / 1000);
@@ -51,4 +51,20 @@ export async function recordHistory(userId, chatId, messageId, html) {
 export async function listHistory(userId) {
   const rows = await db.select().from(history).where(eq(history.userId, userId)).all();
   return (rows || []).slice(-50).reverse();
+}
+
+// Wave 4: media file_id reuse — owner-scoped by (user, hash, kind).
+export async function recordMediaFile(userId, sha256, kind, fileId, size) {
+  const createdAt = Math.floor(Date.now() / 1000);
+  await db.insert(mediaFiles).values({ userId, sha256, kind, fileId, size: size || 0, createdAt })
+    .onConflictDoUpdate({ target: [mediaFiles.userId, mediaFiles.sha256, mediaFiles.kind], set: { fileId, size: size || 0 } })
+    .run();
+  return { ok: true };
+}
+
+export async function lookupMediaFile(userId, sha256, kind) {
+  const rows = await db.select().from(mediaFiles)
+    .where(and(eq(mediaFiles.userId, userId), eq(mediaFiles.sha256, sha256), eq(mediaFiles.kind, kind)))
+    .all();
+  return rows && rows[0] ? rows[0].fileId : null;
 }

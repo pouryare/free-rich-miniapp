@@ -42,3 +42,15 @@ export const history = table('history', {
   html: text('html').notNull(),
   createdAt: integer('created_at').notNull(),
 });
+
+// Wave 4: Telegram file_id per (user, content hash, kind) for upload reuse.
+// Scheduling has no tgcloud table: the platform has no cron surface (spike
+// decision in docs/superpowers/specs/2026-12-08-wave4-phasec-spikes.md).
+export const mediaFiles = table('media_files', {
+  userId: integer('user_id').notNull(),
+  sha256: text('sha256').notNull(),
+  kind: text('kind').notNull(),
+  fileId: text('file_id').notNull(),
+  size: integer('size').notNull(),
+  createdAt: integer('created_at').notNull(),
+});

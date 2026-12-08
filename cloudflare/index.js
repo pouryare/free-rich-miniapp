@@ -10,10 +10,11 @@
 
 import { verifyInitData } from './auth.js';
 import { botApi, botApiRich, buildRichMessageCf, BotApiError } from './botapi.js';
-import { loadDraftCf, saveDraftCf, deleteDraftCf, recordLastSentCf, getLastSentCf, addInboxCf, listInboxCf, deleteInboxItemCf, clearInboxCf, saveLibraryItemCf, listLibraryCf, deleteLibraryItemCf, recordHistoryCf, listHistoryCf } from './store.js';
+import { loadDraftCf, saveDraftCf, deleteDraftCf, recordLastSentCf, getLastSentCf, addInboxCf, listInboxCf, deleteInboxItemCf, clearInboxCf, saveLibraryItemCf, listLibraryCf, deleteLibraryItemCf, recordHistoryCf, listHistoryCf, insertScheduledCf, listScheduledCf, cancelScheduledCf, claimDueScheduledCf, finishScheduledCf, expireStaleScheduledCf, recordMediaFileCf, lookupMediaFileCf } from './store.js';
 import { fetchLinkCard } from './linkcard.js';
 import { MAX_UPLOAD_TOTAL_BYTES, MAX_HTML_LENGTH, LIMITS } from '../tgcloud/lib/limits.js';
-import { validateRichHtml, validateUploads } from '../tgcloud/lib/validate.js';
+import { validateRichHtml, validateUploads, base64Size } from '../tgcloud/lib/validate.js';
+import { base64ToBytes } from '../tgcloud/lib/base64.js';
 
 const DRAFT_ID = 1;
 const PREF_KEYS = ['chatId', 'editId', 'businessConnectionId', 'lang', 'rtl'];
@@ -50,8 +51,26 @@ async function handleSendRich(env, input, userId, fetchImpl) {
   const check = validateRichHtml(html);
   if (!check.ok) return fail(check.message, 400, { field: 'html', code: check.reason });
 
-  const uploads = input.uploads || [];
-  const up = validateUploads(html, uploads, { maxTotal: MAX_UPLOAD_TOTAL_BYTES });
+  let uploads = input.uploads || [];
+  // Media reuse: a client may pass fileId (with sha256) instead of bytes.
+  // The id is accepted only when it matches a stored (user, hash, kind) row
+  // created from a real earlier send (see recordMediaFileCf).
+  if (Array.isArray(uploads)) {
+    const resolved = [];
+    for (const u of uploads) {
+      if (u && typeof u === 'object' && u.fileId && u.sha256) {
+        const stored = await lookupMediaFileCf(env, userId, String(u.sha256), String(u.kind || ''));
+        if (!stored || stored !== String(u.fileId)) {
+          return fail('A reused file no longer matches. Send the file again.', 400, { field: 'uploads' });
+        }
+        resolved.push({ id: u.id, kind: u.kind, fileId: stored });
+      } else {
+        resolved.push(u);
+      }
+    }
+    uploads = resolved;
+  }
+  const up = validateUploads(html, uploads, { maxTotal: MAX_UPLOAD_TOTAL_BYTES, allowFileId: true });
   if (!up.ok) return fail(up.message, 400, { field: 'uploads', code: up.reason });
   if (uploads.length && mode !== 'rich') return fail('Local files can only be sent with a normal send.', 400, { field: 'uploads' });
 
@@ -84,6 +103,7 @@ async function handleSendRich(env, input, userId, fetchImpl) {
     if (sentId) {
       await recordLastSentCf(env, userId, chatId, sentId);
       await recordHistoryCf(env, userId, chatId, sentId, html);
+      await captureMediaFileIds(env, userId, uploads, result);
     }
     return json({ ok: true, message_id: sentId });
   } catch (e) {
@@ -228,6 +248,107 @@ async function handlePhase3(env, name, input, userId, fetchImpl) {
   }
 }
 
+async function handleWave4(env, name, input, userId, fetchImpl) {
+  switch (name) {
+    case 'scheduleSend': {
+      const html = typeof input.html === 'string' ? input.html.trim() : '';
+      const check = validateRichHtml(html);
+      if (!check.ok) return fail(check.message, 400, { field: 'html', code: check.reason });
+      const runAt = Number(input.runAt);
+      if (!Number.isInteger(runAt) || runAt <= Math.floor(Date.now() / 1000)) return fail('Pick a future time.', 400, { field: 'runAt' });
+      const idempotencyKey = String(input.idempotencyKey || '').slice(0, 128);
+      if (!idempotencyKey) return fail('Missing idempotency key.', 400, { field: 'idempotencyKey' });
+      let chatId;
+      try { chatId = await resolveTargetCf(env.BOT_TOKEN, input.chatId, userId, fetchImpl); }
+      catch (e) { return fail(e.message, 400, { field: e.field || 'chatId' }); }
+      try {
+        await insertScheduledCf(env, userId, { chatId, html, isRtl: !!input.isRtl, runAt, idempotencyKey });
+      } catch {
+        return fail('That scheduled message already exists.', 400, { field: 'idempotencyKey' });
+      }
+      return json({ ok: true });
+    }
+    case 'listScheduled':
+      return json({ ok: true, items: await listScheduledCf(env, userId) });
+    case 'cancelScheduled':
+      await cancelScheduledCf(env, userId, Number(input.id));
+      return json({ ok: true });
+    case 'lookupMedia': {
+      const fileId = await lookupMediaFileCf(env, userId, String(input.sha256 || ''), String(input.kind || ''));
+      return json({ ok: true, fileId });
+    }
+    default:
+      return null;
+  }
+}
+
+async function sha256Hex(bytes) {
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function extractFileIds(result) {
+  const ids = [];
+  const seen = new Set();
+  const visit = (value) => {
+    if (!value || typeof value !== 'object') return;
+    if (typeof value.file_id === 'string' && value.file_id && !seen.has(value.file_id)) {
+      seen.add(value.file_id);
+      ids.push(value.file_id);
+    }
+    for (const v of Object.values(value)) visit(v);
+  };
+  visit(result);
+  return ids;
+}
+
+/** Defensive capture: only ids Telegram actually returned are stored. */
+async function captureMediaFileIds(env, userId, uploads, result) {
+  try {
+    const byteUploads = (uploads || []).filter((u) => u && u.data);
+    if (!byteUploads.length) return;
+    const fileIds = extractFileIds(result);
+    if (!fileIds.length) return;
+    // Pair by upload order when counts line up; otherwise pair the first id
+    // with the first bytes upload (single-media sends are the common case).
+    for (let i = 0; i < byteUploads.length; i += 1) {
+      const u = byteUploads[i];
+      const fileId = fileIds.length === byteUploads.length ? fileIds[i] : fileIds[0];
+      if (!fileId) continue;
+      const bytes = base64ToBytes(u.data);
+      const hash = await sha256Hex(bytes);
+      await recordMediaFileCf(env, userId, hash, String(u.kind), fileId, bytes.byteLength || base64Size(u.data));
+    }
+  } catch {
+    // Reuse is an optimization; never fail a completed send over it.
+  }
+}
+
+async function runScheduledCron(env, fetchImpl) {
+  const now = Math.floor(Date.now() / 1000);
+  await expireStaleScheduledCf(env, now).catch(() => {});
+  for (let i = 0; i < 10; i += 1) {
+    const row = await claimDueScheduledCf(env, now);
+    if (!row) break;
+    try {
+      const check = validateRichHtml(row.html);
+      if (!check.ok) { await finishScheduledCf(env, row.id, 'failed', { lastError: check.message }); continue; }
+      const rich_message = buildRichMessageCf(row.html, { isRtl: !!row.is_rtl, uploads: [] });
+      const chatIdValue = /^-?\d+$/.test(String(row.chat_id)) ? Number(row.chat_id) : row.chat_id;
+      const result = await botApiRich(env.BOT_TOKEN, 'sendRichMessage', { chat_id: chatIdValue, rich_message }, fetchImpl);
+      const sentId = result && result.message_id !== undefined ? result.message_id : null;
+      await finishScheduledCf(env, row.id, 'sent', { sentMessageId: sentId });
+      if (sentId) {
+        await recordLastSentCf(env, row.user_id, row.chat_id, sentId).catch(() => {});
+        await recordHistoryCf(env, row.user_id, row.chat_id, sentId, row.html).catch(() => {});
+      }
+    } catch (e) {
+      if (e instanceof BotApiError) await finishScheduledCf(env, row.id, 'failed', { lastError: e.description }).catch(() => {});
+      else await finishScheduledCf(env, row.id, 'unknown', { lastError: 'Outcome unknown — check the chat before resending.' }).catch(() => {});
+    }
+  }
+}
+
 async function handleApi(env, req, name, fetchImpl) {
   const auth = req.headers.get('Authorization') || '';
   const initData = auth.startsWith('tma ') ? auth.slice(4).trim() : (auth.includes('=') ? auth.trim() : null);
@@ -274,6 +395,11 @@ async function handleApi(env, req, name, fetchImpl) {
     case 'sendRichMulti':
     case 'linkCard':
       return handlePhase3(env, name, input, userId, fetchImpl);
+    case 'scheduleSend':
+    case 'listScheduled':
+    case 'cancelScheduled':
+    case 'lookupMedia':
+      return handleWave4(env, name, input, userId, fetchImpl);
     case 'saveDraft': {
       const html = typeof input.html === 'string' ? input.html : '';
       if (html.length > MAX_HTML_LENGTH * 2) return fail('The draft is too large.', 400, { field: 'html' });
@@ -330,6 +456,10 @@ async function handleWebhook(env, req, fetchImpl) {
 }
 
 export default {
+  async scheduled(_event, env, ctx) {
+    const fetchImpl = ctx && ctx.__fetchImpl ? ctx.__fetchImpl : fetch;
+    ctx && ctx.waitUntil && ctx.waitUntil(runScheduledCron(env, fetchImpl));
+  },
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     const fetchImpl = ctx && ctx.__fetchImpl ? ctx.__fetchImpl : fetch;

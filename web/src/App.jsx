@@ -41,7 +41,7 @@ import {
 } from './lib/html-serializer.js';
 import { validateRichHtml } from '@tgcloud/lib/validate.js';
 import { MAX_UPLOAD_TOTAL_BYTES } from '@tgcloud/lib/limits.js';
-import { callEndpoint, colorScheme, onThemeChanged, setClosingConfirmation, userLanguage } from './lib/tg.js';
+import { callEndpoint, colorScheme, onThemeChanged, setClosingConfirmation, userLanguage, isTgcloudHost } from './lib/tg.js';
 import { DEFAULT_LANG, DEFAULT_THEME, SUPPORTED_LANGS } from './lib/constants.js';
 import { humanErrorKey, isRetryable } from './lib/errors.js';
 import { limitUsage } from './lib/limits-display.js';
@@ -120,6 +120,7 @@ function Shell({ lang, onLangChange }) {
   const [inboxItems, setInboxItems] = useState([]);
   const [libraryItems, setLibraryItems] = useState([]);
   const [historyItems, setHistoryItems] = useState([]);
+  const [scheduledItems, setScheduledItems] = useState([]);
   const [showHints, setShowHints] = useState(() => !localStorage.getItem('tfr-hints-seen'));
   const autosaveTimerRef = useRef(null);
   const sendInFlightRef = useRef(false);
@@ -299,7 +300,37 @@ function Shell({ lang, onLangChange }) {
     if (hist.ok && Array.isArray(hist.items)) setHistoryItems(hist.items);
   }, []);
 
-  useEffect(() => { if (toolsOpen) { loadInbox(); loadLibraryAndHistory(); } }, [toolsOpen, loadInbox, loadLibraryAndHistory]);
+  const loadScheduled = useCallback(async () => {
+    const res = await callEndpoint('listScheduled', {});
+    if (res.ok && Array.isArray(res.items)) setScheduledItems(res.items);
+  }, []);
+
+  const handleSchedule = useCallback(async (runAtSeconds) => {
+    if (!editor) return;
+    const message = serializeEditorHtml(editor.getHTML(), { inlineChecklist: true, resolveUpload });
+    if (!message.html) { notify('toast.nothingToSend', 'error'); return; }
+    if (message.uploads && message.uploads.length) { notify('tools.scheduledMedia', 'error'); return; }
+    const health = runHealthCheck({ html: message.html, uploads: [], mode: 'rich' });
+    if (health.blockers.length) { notify('dialog.healthBlockerPlaceholder', 'error'); return; }
+    const idempotencyKey = `sched-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    const res = await callEndpoint('scheduleSend', {
+      html: message.html,
+      chatId: settings.chatId || undefined,
+      isRtl,
+      runAt: runAtSeconds,
+      idempotencyKey,
+    });
+    if (res.ok) { notify('toast.sent', 'success'); loadScheduled(); }
+    else toast(tRef.current(humanErrorKey(res.description)), 'error');
+  }, [editor, settings.chatId, isRtl, notify, toast, loadScheduled]);
+
+  const handleCancelScheduled = useCallback(async (item) => {
+    const res = await callEndpoint('cancelScheduled', { id: item.id });
+    if (res.ok) loadScheduled();
+    else toast(tRef.current(humanErrorKey(res.description)), 'error');
+  }, [loadScheduled, toast]);
+
+  useEffect(() => { if (toolsOpen) { loadInbox(); loadLibraryAndHistory(); loadScheduled(); } }, [toolsOpen, loadInbox, loadLibraryAndHistory, loadScheduled]);
 
   const dismissHints = useCallback(() => {
     localStorage.setItem('tfr-hints-seen', '1');
@@ -468,9 +499,20 @@ function Shell({ lang, onLangChange }) {
         let uploads = [];
         if (message.uploads.length > 0) {
           notify('toast.uploading', 'info');
-          uploads = await Promise.all(
+          const prepared = await Promise.all(
             message.uploads.map(async (upload) => {
               const { file } = lookupUpload(upload.src);
+              // Media reuse: hash the bytes; on a server hit send the stored
+              // file_id instead of re-uploading base64.
+              try {
+                if (window.crypto && window.crypto.subtle) {
+                  const buf = await file.arrayBuffer();
+                  const digest = await window.crypto.subtle.digest('SHA-256', buf);
+                  const sha256 = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+                  const hit = await callEndpoint('lookupMedia', { sha256, kind: upload.kind });
+                  if (hit.ok && hit.fileId) return { id: upload.id, kind: upload.kind, sha256, fileId: hit.fileId };
+                }
+              } catch { /* fall through to bytes */ }
               return {
                 id: upload.id,
                 kind: upload.kind,
@@ -480,10 +522,8 @@ function Shell({ lang, onLangChange }) {
               };
             }),
           );
-          // The endpoint enforces the cap on the base64 payload, so check the
-          // same number here — otherwise the user waits for the whole upload
-          // only to be told it was too large.
-          const encoded = uploads.reduce((sum, upload) => sum + upload.data.length, 0);
+          uploads = prepared;
+          const encoded = uploads.reduce((sum, upload) => sum + (upload.data ? upload.data.length : 0), 0);
           if (encoded > MAX_UPLOAD_TOTAL_BYTES) {
             notify('toast.uploadTotalTooLarge', 'error');
             setSending(false);
@@ -760,6 +800,11 @@ function Shell({ lang, onLangChange }) {
         }}
         onLibraryRefresh={loadLibraryAndHistory}
         historyItems={historyItems}
+        scheduledItems={scheduledItems}
+        schedulingAvailable={!isTgcloudHost()}
+        onSchedule={handleSchedule}
+        onCancelScheduled={handleCancelScheduled}
+        onScheduledRefresh={loadScheduled}
         onHistoryReload={(item) => { if (editor) { editor.commands.setContent(item.html, true); setSavedHtml(editor.getHTML()); } }}
         a11y={a11y}
         onA11yChange={setA11y}

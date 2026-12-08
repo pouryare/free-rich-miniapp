@@ -54,6 +54,11 @@ export default function ToolsSheet({
   destination,
   onApplyPreset,
   onDeleteLibraryItem,
+  scheduledItems,
+  schedulingAvailable,
+  onSchedule,
+  onCancelScheduled,
+  onScheduledRefresh,
 }) {
   const { t } = useI18n();
   const fileRef = useRef(null);
@@ -77,6 +82,7 @@ export default function ToolsSheet({
   const [libraryFolder, setLibraryFolder] = useState('');
   const [noteDraft, setNoteDraft] = useState('');
   const [notes, setNotes] = useState(() => listNotes(createNoteStore()));
+  const [scheduleWhen, setScheduleWhen] = useState('');
   if (!open) return null;
 
   const download = (name, content, type) => {
@@ -609,6 +615,39 @@ export default function ToolsSheet({
               <button type="button" className="dialog-btn" onClick={() => onHistoryReload(item)}>{t('history.reload')}</button>
             </div>
           ))}
+
+          <div className="sheet-section">{t('tools.scheduled')}</div>
+          {!schedulingAvailable && <p className="sheet-note">{t('tools.scheduledUnavailable')}</p>}
+          {schedulingAvailable && (
+            <>
+              <div className="tools-row">
+                <input type="datetime-local" className="dialog-input" value={scheduleWhen} onChange={(e) => setScheduleWhen(e.target.value)} aria-label={t('tools.scheduledWhen')} />
+                <button
+                  type="button"
+                  className="dialog-btn"
+                  disabled={!scheduleWhen}
+                  onClick={() => {
+                    const ms = Date.parse(scheduleWhen);
+                    if (Number.isFinite(ms) && onSchedule) onSchedule(Math.floor(ms / 1000));
+                  }}
+                >
+                  {t('tools.scheduledNow')}
+                </button>
+                <button type="button" className="dialog-btn" onClick={onScheduledRefresh}>{t('library.refresh')}</button>
+              </div>
+              {(scheduledItems || []).length === 0 && <p className="sheet-note">{t('tools.scheduledEmpty')}</p>}
+              {(scheduledItems || []).map((item) => (
+                <div key={item.id} className="tools-row">
+                  <span className="tools-snippet">
+                    {item.status} · {new Date((item.run_at || 0) * 1000).toLocaleString()}{item.last_error ? ` · ${item.last_error}` : ''}
+                  </span>
+                  {item.status === 'queued' && (
+                    <button type="button" className="dialog-btn danger" onClick={() => onCancelScheduled && onCancelScheduled(item)}>{t('tools.delete')}</button>
+                  )}
+                </div>
+              ))}
+            </>
+          )}
 
           <div className="sheet-section">{t('tools.privacy')}</div>
           <div className="tools-row">

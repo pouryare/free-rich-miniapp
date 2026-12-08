@@ -112,3 +112,79 @@ export async function listHistoryCf(env, userId) {
   ).bind(userId).all();
   return results || [];
 }
+
+// ── Wave 4: scheduled sends + media file_id reuse ──────────────────────────
+// Both are owner-scoped by authenticated user_id like everything above.
+
+export async function insertScheduledCf(env, userId, { chatId, html, isRtl, runAt, idempotencyKey }) {
+  const createdAt = Math.floor(Date.now() / 1000);
+  await env.DB.prepare(
+    'INSERT INTO scheduled_sends (user_id, chat_id, html, is_rtl, status, run_at, idempotency_key, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+  ).bind(userId, String(chatId), html, isRtl ? 1 : 0, 'queued', runAt, idempotencyKey, createdAt).run();
+  return { ok: true };
+}
+
+export async function listScheduledCf(env, userId) {
+  const { results } = await env.DB.prepare(
+    'SELECT id, chat_id, status, run_at, attempts, last_error, sent_message_id, created_at FROM scheduled_sends WHERE user_id = ? ORDER BY run_at ASC LIMIT 50',
+  ).bind(userId).all();
+  return results || [];
+}
+
+export async function cancelScheduledCf(env, userId, id) {
+  await env.DB.prepare(
+    "UPDATE scheduled_sends SET status = 'cancelled' WHERE user_id = ? AND id = ? AND status = 'queued'",
+  ).bind(userId, id).run();
+  return { ok: true };
+}
+
+/** Atomically claim one due row; returns it only to the caller that won. */
+export async function claimDueScheduledCf(env, now, leaseSeconds = 120) {
+  const { results } = await env.DB.prepare(
+    "SELECT id, user_id, chat_id, html, is_rtl, run_at, attempts, claimed_at FROM scheduled_sends WHERE status = 'queued' AND run_at <= ? ORDER BY run_at ASC LIMIT 20",
+  ).bind(now).all();
+  for (const row of results || []) {
+    const claimedAt = now;
+    const res = await env.DB.prepare(
+      "UPDATE scheduled_sends SET status = 'running', claimed_at = ?, attempts = attempts + 1 WHERE id = ? AND status = 'queued'",
+    ).bind(claimedAt, row.id).run();
+    // D1 run() reports changes via meta.changes when available; the fake in
+    // tests mutates synchronously, so re-read to confirm ownership.
+    const check = await env.DB.prepare('SELECT status, claimed_at FROM scheduled_sends WHERE id = ?').bind(row.id).first();
+    const won = check && check.status === 'running' && check.claimed_at === claimedAt;
+    void res; void leaseSeconds;
+    if (won) return { ...row, claimed_at: claimedAt };
+  }
+  return null;
+}
+
+export async function finishScheduledCf(env, id, status, { sentMessageId = null, lastError = null } = {}) {
+  await env.DB.prepare(
+    'UPDATE scheduled_sends SET status = ?, sent_message_id = ?, last_error = ? WHERE id = ?',
+  ).bind(status, sentMessageId, lastError ? String(lastError).slice(0, 500) : null, id).run();
+  return { ok: true };
+}
+
+/** Rows stuck in `running` past their lease become `unknown` (never resent). */
+export async function expireStaleScheduledCf(env, now, leaseSeconds = 300) {
+  await env.DB.prepare(
+    "UPDATE scheduled_sends SET status = 'unknown' WHERE status = 'running' AND claimed_at IS NOT NULL AND claimed_at < ?",
+  ).bind(now - leaseSeconds).run();
+  return { ok: true };
+}
+
+export async function recordMediaFileCf(env, userId, sha256, kind, fileId, size) {
+  const createdAt = Math.floor(Date.now() / 1000);
+  await env.DB.prepare(
+    `INSERT INTO media_files (user_id, sha256, kind, file_id, size, created_at) VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(user_id, sha256, kind) DO UPDATE SET file_id = excluded.file_id, size = excluded.size`,
+  ).bind(userId, sha256, kind, fileId, size || 0, createdAt).run();
+  return { ok: true };
+}
+
+export async function lookupMediaFileCf(env, userId, sha256, kind) {
+  const row = await env.DB.prepare(
+    'SELECT file_id FROM media_files WHERE user_id = ? AND sha256 = ? AND kind = ?',
+  ).bind(userId, sha256, kind).first();
+  return row ? row.file_id : null;
+}

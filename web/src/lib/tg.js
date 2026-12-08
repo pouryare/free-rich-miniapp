@@ -49,6 +49,12 @@ export function onThemeChanged(handler) {
   return () => w.offEvent('themeChanged', handler);
 }
 
+/** True on tgcloud hosts, where scheduling has no execution surface. */
+export function isTgcloudHost() {
+  const host = (typeof window !== 'undefined' && window.location && window.location.hostname) || '';
+  return host.endsWith('.tgcloud.ai');
+}
+
 const MOCK_KEY = 'tfr-mock-draft';
 
 function mockCall(name, input) {
@@ -63,8 +69,14 @@ function mockCall(name, input) {
       return { ok: true, html: '', prefs: null };
     }
   }
-  if (name === 'listInbox' || name === 'listLibrary' || name === 'listHistory') {
+  if (name === 'listInbox' || name === 'listLibrary' || name === 'listHistory' || name === 'listScheduled') {
     return { ok: true, items: [] };
+  }
+  if (name === 'lookupMedia') {
+    return { ok: true, fileId: null };
+  }
+  if (name === 'scheduleSend' || name === 'cancelScheduled') {
+    return { ok: false, description: 'Open inside Telegram to schedule messages.' };
   }
   if (name === 'linkCard') {
     return { ok: false, description: 'Open inside Telegram to fetch link cards.' };

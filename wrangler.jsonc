@@ -33,6 +33,9 @@
 			"migrations_dir": "cloudflare/migrations"
 		}
 	],
+	"triggers": {
+		"crons": ["* * * * *"]
+	},
 	"vars": {
 		// Public URL of THIS deployment; used by the /start webhook button.
 		// After the first deploy, set it to the workers.dev (or custom) URL.

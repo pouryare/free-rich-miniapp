@@ -323,5 +323,11 @@
   "tools.notes": "یادداشت‌های حاشیه‌ای",
   "tools.noteAdd": "افزودن یادداشت برای انتخاب",
   "tools.notePlaceholder": "یادداشت خصوصی…",
-  "tools.noteEmpty": "هنوز یادداشتی نیست."
+  "tools.noteEmpty": "هنوز یادداشتی نیست.",
+  "tools.scheduled": "زمان‌بندی‌شده‌ها",
+  "tools.scheduledEmpty": "چیزی زمان‌بندی نشده است.",
+  "tools.scheduledWhen": "زمان ارسال…",
+  "tools.scheduledNow": "زمان‌بندی",
+  "tools.scheduledUnavailable": "زمان‌بندی در این بستر هنوز در دسترس نیست.",
+  "tools.scheduledMedia": "پیام زمان‌بندی‌شده هنوز نمی‌تواند فایل محلی داشته باشد — این یکی را اکنون بفرستید."
 }

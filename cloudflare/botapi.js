@@ -66,13 +66,18 @@ export async function botApiRich(token, method, payload, fetchImpl = fetch) {
 export function buildRichMessageCf(html, { isRtl = false, uploads = [] } = {}) {
   const rich = { html };
   if (uploads.length) {
-    rich.media = uploads.map((u) => ({
-      id: u.id,
-      media: {
-        type: u.kind,
-        media: { bytes: base64ToBytes(u.data), name: safeName(u.name, u.id), type: String(u.mime || 'application/octet-stream') },
-      },
-    }));
+    rich.media = uploads.map((u) => {
+      if (u.fileId) {
+        return { id: u.id, media: { type: u.kind, media: String(u.fileId) } };
+      }
+      return {
+        id: u.id,
+        media: {
+          type: u.kind,
+          media: { bytes: base64ToBytes(u.data), name: safeName(u.name, u.id), type: String(u.mime || 'application/octet-stream') },
+        },
+      };
+    });
   }
   if (isRtl) rich.is_rtl = true;
   return rich;

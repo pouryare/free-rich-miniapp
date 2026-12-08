@@ -323,5 +323,11 @@
   "tools.notes": "Margin notes",
   "tools.noteAdd": "Add note for selection",
   "tools.notePlaceholder": "Private note…",
-  "tools.noteEmpty": "No notes yet."
+  "tools.noteEmpty": "No notes yet.",
+  "tools.scheduled": "Scheduled",
+  "tools.scheduledEmpty": "Nothing scheduled.",
+  "tools.scheduledWhen": "Schedule for…",
+  "tools.scheduledNow": "Schedule",
+  "tools.scheduledUnavailable": "Scheduling is not available on this platform yet.",
+  "tools.scheduledMedia": "Scheduled messages can’t include local files yet — send this one now instead."
 }

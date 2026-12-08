@@ -114,6 +114,7 @@ export function base64Size(b64) {
 export function validateUploads(html, uploads, limits = {}) {
   const fail = (message) => ({ ok: false, reason: "upload", message });
   const maxTotal = limits.maxTotal ?? Infinity;
+  const allowFileId = !!limits.allowFileId;
   if (!Array.isArray(uploads)) return fail("Invalid uploads.");
   if (uploads.length > LIMITS.MEDIA) return fail(`At most ${LIMITS.MEDIA} files.`);
   const seen = new Set();
@@ -125,6 +126,11 @@ export function validateUploads(html, uploads, limits = {}) {
     seen.add(u.id);
     if (!UPLOAD_LIMITS[u.kind]) return fail("Unsupported upload kind.");
     if (!html.includes(`tg://${u.kind}?id=${u.id}`)) return fail("An upload is not referenced by the message.");
+    if (u.fileId) {
+      if (!allowFileId) return fail("Invalid file data.");
+      if (typeof u.fileId !== "string" || !u.fileId || u.fileId.length > 512) return fail("Invalid reused file.");
+      continue;
+    }
     if (typeof u.data !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(u.data)) return fail("Invalid file data.");
     const size = base64Size(u.data);
     if (size <= 0) return fail("Empty file.");
