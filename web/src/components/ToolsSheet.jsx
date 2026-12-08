@@ -8,8 +8,11 @@
 import { useRef, useState } from 'react';
 import { CloseIcon } from './Icons.jsx';
 import { useI18n } from '../i18n/index.js';
-import { csvToTableHtml } from '../editor/csv-table.js';
+import { csvToWizardHtml, detectHeaderRow, parseCsvWithDelimiter } from '../editor/csv-table.js';
 import { buildShareUrl } from '../editor/share-link.js';
+import { editorHtmlToMarkdown } from '../editor/markdown-export.js';
+import { createSnapshotStore, listSnapshots, snapshotHtml, removeSnapshot } from '../editor/snapshots.js';
+import { callEndpoint } from '../lib/tg.js';
 
 const SIGNATURE_KEY = 'tfr-signature';
 const SNIPPETS_KEY = 'tfr-snippets';
@@ -52,6 +55,14 @@ export default function ToolsSheet({
   const [libraryName, setLibraryName] = useState('');
   const [snippets, setSnippets] = useState(() => loadJson(SNIPPETS_KEY, []));
   const [snippetDraft, setSnippetDraft] = useState('');
+  const [csvWizard, setCsvWizard] = useState(null);
+  const [findText, setFindText] = useState('');
+  const [replaceText, setReplaceText] = useState('');
+  const [matchCount, setMatchCount] = useState(0);
+  const [snapshots, setSnapshots] = useState(() => listSnapshots(createSnapshotStore()));
+  const [linkUrl, setLinkUrl] = useState('');
+  const [linkCard, setLinkCard] = useState(null);
+  const [goalWords, setGoalWords] = useState(() => loadJson('tfr-goal-words', 0));
   if (!open) return null;
 
   const download = (name, content, type) => {
@@ -64,23 +75,129 @@ export default function ToolsSheet({
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
+  const refreshSnapshots = () => setSnapshots(listSnapshots(createSnapshotStore()));
+
+  const takeSnapshot = (labelHtml) => {
+    const store = createSnapshotStore();
+    snapshotHtml(store, labelHtml !== undefined ? labelHtml : (editor ? editor.getHTML() : html || ''));
+    refreshSnapshots();
+  };
+
+  const wizardPreview = (w) => {
+    if (!w) return null;
+    const rows = parseCsvWithDelimiter(w.text, w.delimiter || undefined);
+    return csvToWizardHtml(w.text, {
+      delimiter: w.delimiter || undefined,
+      headerRow: w.headerRow,
+      dropEmptyColumns: w.dropEmptyColumns,
+      normalizeDigits: w.normalizeDigits,
+    }) && { rows, headerRow: w.headerRow };
+  };
+
+  const insertFromWizard = () => {
+    if (!csvWizard || !editor) return;
+    const out = csvToWizardHtml(csvWizard.text, {
+      delimiter: csvWizard.delimiter || undefined,
+      headerRow: csvWizard.headerRow,
+      dropEmptyColumns: csvWizard.dropEmptyColumns,
+      normalizeDigits: csvWizard.normalizeDigits,
+    });
+    if (!out.html) { onToast(t('tools.csvEmpty'), 'error'); return; }
+    editor.chain().focus().insertContent(out.html).run();
+    onToast(t('tools.csvImported'), 'success');
+    setCsvWizard(null);
+    onClose();
+  };
+
   const importFile = async (file, mode) => {
     if (!file) return;
     try {
       const text = await file.text();
       if (mode === 'csv') {
-        const table = csvToTableHtml(text);
-        if (!table) { onToast(t('tools.csvEmpty'), 'error'); return; }
         if (!editor) { onToast(t('tools.csvEmpty'), 'error'); return; }
-        editor.chain().focus().insertContent(table).run();
-        onToast(t('tools.csvImported'), 'success');
-        onClose();
+        const rows = parseCsvWithDelimiter(text);
+        if (!rows.length) { onToast(t('tools.csvEmpty'), 'error'); return; }
+        setCsvWizard({
+          text,
+          delimiter: '',
+          headerRow: detectHeaderRow(rows),
+          dropEmptyColumns: false,
+          normalizeDigits: true,
+        });
         return;
       }
       onImportHtml(text);
       onClose();
     } catch {
       onToast(t('tools.csvEmpty'), 'error');
+    }
+  };
+
+  const countMatches = (needle) => {
+    if (!needle) return 0;
+    const text = editor ? editor.getText() : '';
+    return text.split(needle).length - 1;
+  };
+
+  const replaceAll = () => {
+    if (!editor || !findText) return;
+    const replacements = [];
+    editor.state.doc.descendants((node, pos) => {
+      if (!node.isText) return;
+      const text = node.text || '';
+      let idx = text.indexOf(findText);
+      while (idx !== -1) {
+        replacements.push({ from: pos + idx, to: pos + idx + findText.length });
+        idx = text.indexOf(findText, idx + findText.length);
+      }
+    });
+    if (!replacements.length) { setMatchCount(0); return; }
+    const chain = editor.chain().focus();
+    for (let i = replacements.length - 1; i >= 0; i -= 1) {
+      chain.deleteRange(replacements[i]).insertContent(replaceText);
+    }
+    chain.run();
+    setMatchCount(0);
+    onToast(t('tools.csvImported') && t('tools.matches', { count: replacements.length }), 'success');
+  };
+
+  const fetchLinkCard = async () => {
+    const url = linkUrl.trim();
+    if (!url) return;
+    const res = await callEndpoint('linkCard', { url });
+    if (!res.ok || !res.card) { onToast(t('tools.linkCardFailed'), 'error'); setLinkCard(null); return; }
+    setLinkCard(res.card);
+  };
+
+  const insertLinkCard = () => {
+    if (!editor || !linkCard) return;
+    const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const title = esc(linkCard.title || linkCard.url);
+    const desc = esc(linkCard.description || '');
+    const url = esc(linkCard.url || '');
+    const img = linkCard.image ? `<img src="${esc(linkCard.image)}" alt="">` : '';
+    editor.chain().focus().insertContent(`<blockquote><p><a href="${url}">${title}</a></p>${desc ? `<p>${desc}</p>` : ''}</blockquote>${img}`).run();
+    setLinkCard(null);
+    setLinkUrl('');
+    onClose();
+  };
+
+  const copyRich = async () => {
+    try {
+      const htmlContent = html || '';
+      if (typeof ClipboardItem !== 'undefined' && navigator.clipboard && navigator.clipboard.write) {
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            'text/html': new Blob([htmlContent], { type: 'text/html' }),
+            'text/plain': new Blob([editor ? editor.getText() : ''], { type: 'text/plain' }),
+          }),
+        ]);
+      } else {
+        await navigator.clipboard.writeText(editor ? editor.getText() : '');
+      }
+      onToast(t('tools.copyRichDone'), 'success');
+    } catch {
+      onToast(t('tools.copyRichFailed'), 'error');
     }
   };
 
@@ -104,6 +221,12 @@ export default function ToolsSheet({
             <button type="button" className="dialog-btn" onClick={() => download('draft.html', html || '', 'text/html')}>
               {t('tools.exportHtml')}
             </button>
+            <button type="button" className="dialog-btn" onClick={() => download('draft.md', editorHtmlToMarkdown(html || ''), 'text/markdown')}>
+              {t('tools.exportMarkdown')}
+            </button>
+            <button type="button" className="dialog-btn" onClick={copyRich}>
+              {t('tools.copyRich')}
+            </button>
             <button type="button" className="dialog-btn" onClick={() => fileRef.current && fileRef.current.click()}>
               {t('tools.importHtml')}
             </button>
@@ -124,6 +247,95 @@ export default function ToolsSheet({
               accept=".csv,text/csv"
               onChange={(event) => { importFile(event.target.files && event.target.files[0], 'csv'); event.target.value = ''; }}
             />
+          </div>
+
+          {csvWizard && (() => {
+            const preview = wizardPreview(csvWizard);
+            const out = csvToWizardHtml(csvWizard.text, {
+              delimiter: csvWizard.delimiter || undefined,
+              headerRow: csvWizard.headerRow,
+              dropEmptyColumns: csvWizard.dropEmptyColumns,
+              normalizeDigits: csvWizard.normalizeDigits,
+            });
+            const rows = preview ? preview.rows : [];
+            return (
+              <div className="tools-wizard">
+                <div className="sheet-section">{t('tools.csvWizard')}</div>
+                <div className="tools-row">
+                  <label>{t('tools.csvDelimiter')}</label>
+                  <select value={csvWizard.delimiter} onChange={(e) => setCsvWizard({ ...csvWizard, delimiter: e.target.value })}>
+                    <option value="">{t('tools.csvAuto')}</option>
+                    <option value=",">,</option>
+                    <option value=";">;</option>
+                    <option value="\t">Tab</option>
+                  </select>
+                  <label>{t('tools.csvHeaderRow')}</label>
+                  <input
+                    className="dialog-input"
+                    type="number"
+                    min="0"
+                    max={Math.max(0, rows.length - 1)}
+                    value={csvWizard.headerRow}
+                    onChange={(e) => setCsvWizard({ ...csvWizard, headerRow: Number(e.target.value) || 0 })}
+                  />
+                </div>
+                <label className="tools-check">
+                  <input type="checkbox" checked={csvWizard.dropEmptyColumns} onChange={(e) => setCsvWizard({ ...csvWizard, dropEmptyColumns: e.target.checked })} />
+                  {t('tools.csvDropEmpty')}
+                </label>
+                <label className="tools-check">
+                  <input type="checkbox" checked={csvWizard.normalizeDigits} onChange={(e) => setCsvWizard({ ...csvWizard, normalizeDigits: e.target.checked })} />
+                  {t('tools.csvNormalizeDigits')}
+                </label>
+                {out.warnings.includes('rows') && <p className="sheet-note">{t('tools.csvRowsWarning')}</p>}
+                {out.warnings.includes('columns') && <p className="sheet-note">{t('tools.csvColsWarning')}</p>}
+                <div className="tools-wizard-preview">
+                  <div dangerouslySetInnerHTML={{ __html: out.html }} />
+                </div>
+                <div className="tools-row">
+                  <button type="button" className="dialog-btn" onClick={() => setCsvWizard(null)}>{t('tools.csvCancel')}</button>
+                  <button type="button" className="dialog-btn primary" onClick={insertFromWizard}>{t('tools.csvInsert')}</button>
+                </div>
+              </div>
+            );
+          })()}
+
+          <div className="sheet-section">{t('tools.findReplace')}</div>
+          <div className="tools-row">
+            <input className="dialog-input" value={findText} placeholder={t('tools.find')} onChange={(e) => { setFindText(e.target.value); setMatchCount(countMatches(e.target.value)); }} />
+            <input className="dialog-input" value={replaceText} placeholder={t('tools.replace')} onChange={(e) => setReplaceText(e.target.value)} />
+            <button type="button" className="dialog-btn" disabled={!findText} onClick={replaceAll}>{t('tools.replaceAll')}</button>
+          </div>
+          {findText && <p className="sheet-note">{t('tools.matches', { count: matchCount })}</p>}
+
+          <div className="sheet-section">{t('tools.snapshots')}</div>
+          <div className="tools-row">
+            <button type="button" className="dialog-btn" onClick={() => takeSnapshot()}>{t('tools.snapshotNow')}</button>
+          </div>
+          {snapshots.length === 0 && <p className="sheet-note">{t('tools.snapshotEmpty')}</p>}
+          {snapshots.map((snap) => (
+            <div key={snap.id} className="tools-row">
+              <span className="tools-snippet">{new Date(snap.at).toLocaleString()}</span>
+              <button type="button" className="dialog-btn" onClick={() => { takeSnapshot(); if (editor) editor.commands.setContent(snap.html, true); onToast(t('tools.restore'), 'success'); }}>{t('tools.restore')}</button>
+              <button type="button" className="dialog-btn danger" onClick={() => { removeSnapshot(createSnapshotStore(), snap.id); refreshSnapshots(); }}>{t('tools.delete')}</button>
+            </div>
+          ))}
+
+          <div className="sheet-section">{t('tools.linkCard')}</div>
+          <div className="tools-row">
+            <input className="dialog-input" value={linkUrl} placeholder={t('tools.linkCardUrl')} onChange={(e) => setLinkUrl(e.target.value)} />
+            <button type="button" className="dialog-btn" disabled={!linkUrl.trim()} onClick={fetchLinkCard}>{t('tools.linkCardFetch')}</button>
+          </div>
+          {linkCard && (
+            <div className="tools-row">
+              <span className="tools-snippet">{linkCard.title}</span>
+              <button type="button" className="dialog-btn primary" onClick={insertLinkCard}>{t('tools.linkCardInsert')}</button>
+            </div>
+          )}
+
+          <div className="sheet-section">{t('tools.goal')}</div>
+          <div className="tools-row">
+            <input className="dialog-input" type="number" min="0" value={goalWords || ''} placeholder="500" onChange={(e) => { const v = Number(e.target.value) || 0; setGoalWords(v); try { localStorage.setItem('tfr-goal-words', JSON.stringify(v)); } catch {} }} />
           </div>
 
           <div className="sheet-section">{t('tools.share')}</div>

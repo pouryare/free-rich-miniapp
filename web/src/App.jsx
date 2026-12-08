@@ -49,6 +49,8 @@ import { insertLink } from './editor/editor-actions.js';
 import { extractOutline } from './editor/outline.js';
 import { drainOutbox, enqueueOutbox } from './editor/outbox.js';
 import { parseShareUrl } from './editor/share-link.js';
+import { runHealthCheck } from './editor/health-check.js';
+import { createSnapshotStore, snapshotHtml } from './editor/snapshots.js';
 
 const THEME_KEY = 'tfr-theme';
 const LANG_KEY = 'tfr-lang';
@@ -106,6 +108,15 @@ function Shell({ lang, onLangChange }) {
     try { return JSON.parse(localStorage.getItem('tfr-a11y') || 'null') || { fontSize: 'normal' }; }
     catch { return { fontSize: 'normal' }; }
   });
+  const [goalWords, setGoalWords] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('tfr-goal-words') || '0') || 0; } catch { return 0; }
+  });
+  const [focusSeconds, setFocusSeconds] = useState(0);
+  useEffect(() => {
+    if (!focusMode) return undefined;
+    const id = setInterval(() => setFocusSeconds((s) => s + 1), 1000);
+    return () => clearInterval(id);
+  }, [focusMode]);
   const [inboxItems, setInboxItems] = useState([]);
   const [libraryItems, setLibraryItems] = useState([]);
   const [historyItems, setHistoryItems] = useState([]);
@@ -372,6 +383,62 @@ function Shell({ lang, onLangChange }) {
         }
       }
 
+      // Pre-send health check: clean messages pass with zero friction.
+      if (message.html) {
+        const health = runHealthCheck({ html: message.html, uploads: message.uploads, mode });
+        if (health.blockers.length) {
+          const blocker = health.blockers[0];
+          const body = blocker.code === 'placeholder'
+            ? tRef.current('dialog.healthBlockerPlaceholder', { tokens: (blocker.tokens || []).join(', ') })
+            : blocker.code;
+          toast(body, 'error');
+          setSending(false);
+          return;
+        }
+        if (health.warnings.length && !retrySendRef.current) {
+          const lines = health.warnings.map((w) => {
+            if (w.code === 'uploadsDraft') return tRef.current('dialog.healthUploadsDraft');
+            if (w.code === 'mediaCaption') return tRef.current('dialog.healthMediaCaption');
+            if (w.code === 'largeTable') return tRef.current('dialog.healthLargeTable');
+            return w.code;
+          });
+          const proceed = await confirm({
+            titleKey: 'dialog.healthTitle',
+            bodyKey: 'dialog.healthTitle',
+            bodyParams: {},
+            confirmKey: 'dialog.healthSendAnyway',
+          }).catch(() => false);
+          // confirm() renders only its bodyKey line; warnings also surface as a toast for clarity.
+          if (lines.length) toast(lines.join(' '), 'info');
+          if (!proceed) { setSending(false); return; }
+        }
+        // Duplicate-send guard (advisory; outbox retries bypass via retrySendRef).
+        if (mode === 'rich' && !retrySendRef.current) {
+          try {
+            const fingerprintSource = `${message.html}\n${chatId || ''}\n${mode}`;
+            let fingerprint = fingerprintSource;
+            if (window.crypto && window.crypto.subtle) {
+              const digest = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(fingerprintSource));
+              fingerprint = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+            }
+            const raw = localStorage.getItem('tfr-last-send');
+            const last = raw ? JSON.parse(raw) : null;
+            const now = Date.now();
+            if (last && last.fingerprint === fingerprint && now - (last.at || 0) < 10 * 60 * 1000) {
+              const again = await confirm({
+                titleKey: 'dialog.duplicateTitle',
+                bodyKey: 'dialog.duplicateBody',
+                confirmKey: 'dialog.duplicateConfirm',
+              });
+              if (!again) { setSending(false); return; }
+            }
+            localStorage.setItem('tfr-last-send', JSON.stringify({ fingerprint, at: now }));
+          } catch {
+            // Guard is advisory only.
+          }
+        }
+      }
+
       if (asChecklist && message.checklist.length > 0) {
         const checked = checkChecklist(message.checklist);
         if (!checked.ok) {
@@ -519,6 +586,7 @@ function Shell({ lang, onLangChange }) {
       danger: true,
     });
     if (!ok || !editor) return;
+    try { snapshotHtml(createSnapshotStore(), editor.getHTML()); } catch { /* snapshot is best-effort */ }
     editor.chain().focus().clearContent(true).run();
     setHtml('');
     setCharCount(0);
@@ -569,6 +637,14 @@ function Shell({ lang, onLangChange }) {
           onTogglePreview={() => setPreviewOpen((v) => !v)}
           onOpenSettings={() => setSettingsOpen(true)}
         />
+      )}
+      {focusMode && (
+        <div className="focus-goal" aria-live="polite">
+          <span>{goalWords ? `${charCount} / ${goalWords}` : charCount} · {String(Math.floor(focusSeconds / 60)).padStart(2, '0')}:{String(focusSeconds % 60).padStart(2, '0')}</span>
+          <button type="button" className="focus-exit-inline" onClick={() => setFocusMode(false)} aria-label={t('focus.exit')}>
+            {t('focus.exit')}
+          </button>
+        </div>
       )}
       {focusMode && (
         <button type="button" className="focus-exit" onClick={() => setFocusMode(false)} aria-label={t('focus.exit')}>
@@ -649,7 +725,7 @@ function Shell({ lang, onLangChange }) {
       <Suspense fallback={null}>
       <ToolsSheet
         open={toolsOpen}
-        onClose={() => setToolsOpen(false)}
+        onClose={() => { setToolsOpen(false); try { setGoalWords(JSON.parse(localStorage.getItem('tfr-goal-words') || '0') || 0); } catch {} }}
         editor={editor}
         html={html}
         onImportHtml={(text) => { if (editor) { editor.commands.setContent(text, true); notify('toast.imported', 'success'); } }}
