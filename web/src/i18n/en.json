@@ -308,5 +308,20 @@
   "dialog.healthSendAnyway": "Send anyway",
   "dialog.duplicateTitle": "Already sent?",
   "dialog.duplicateBody": "An identical message went to this chat less than 10 minutes ago. Send again?",
-  "dialog.duplicateConfirm": "Send again"
+  "dialog.duplicateConfirm": "Send again",
+  "tools.presets": "Destinations",
+  "tools.presetName": "Preset name…",
+  "tools.presetSave": "Save current destination",
+  "tools.presetApply": "Apply",
+  "tools.presetEmpty": "No presets yet.",
+  "tools.placeholders": "Placeholders",
+  "tools.placeholdersNone": "No {{placeholders}} in the draft.",
+  "tools.placeholdersApply": "Fill placeholders",
+  "tools.librarySearch": "Search templates…",
+  "tools.libraryFolder": "Folder",
+  "tools.libraryUnfiled": "Unfiled",
+  "tools.notes": "Margin notes",
+  "tools.noteAdd": "Add note for selection",
+  "tools.notePlaceholder": "Private note…",
+  "tools.noteEmpty": "No notes yet."
 }

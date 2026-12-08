@@ -13,6 +13,10 @@ import { buildShareUrl } from '../editor/share-link.js';
 import { editorHtmlToMarkdown } from '../editor/markdown-export.js';
 import { createSnapshotStore, listSnapshots, snapshotHtml, removeSnapshot } from '../editor/snapshots.js';
 import { callEndpoint } from '../lib/tg.js';
+import { createPresetStore, listPresets, savePreset, deletePreset } from '../editor/presets.js';
+import { createLibraryMetaStore, getLibraryMeta, setLibraryMeta, listFolders, filterLibraryItems } from '../editor/library-meta.js';
+import { extractPlaceholders, applyPlaceholdersText } from '../editor/placeholders.js';
+import { createNoteStore, addNote, listNotes, removeNote, findNotesForHtml } from '../editor/margin-notes.js';
 
 const SIGNATURE_KEY = 'tfr-signature';
 const SNIPPETS_KEY = 'tfr-snippets';
@@ -47,6 +51,9 @@ export default function ToolsSheet({
   onA11yChange,
   blurred,
   onToggleBlur,
+  destination,
+  onApplyPreset,
+  onDeleteLibraryItem,
 }) {
   const { t } = useI18n();
   const fileRef = useRef(null);
@@ -63,6 +70,13 @@ export default function ToolsSheet({
   const [linkUrl, setLinkUrl] = useState('');
   const [linkCard, setLinkCard] = useState(null);
   const [goalWords, setGoalWords] = useState(() => loadJson('tfr-goal-words', 0));
+  const [presets, setPresets] = useState(() => listPresets(createPresetStore()));
+  const [presetDraftName, setPresetDraftName] = useState('');
+  const [placeholderValues, setPlaceholderValues] = useState({});
+  const [libraryQuery, setLibraryQuery] = useState('');
+  const [libraryFolder, setLibraryFolder] = useState('');
+  const [noteDraft, setNoteDraft] = useState('');
+  const [notes, setNotes] = useState(() => listNotes(createNoteStore()));
   if (!open) return null;
 
   const download = (name, content, type) => {
@@ -204,6 +218,70 @@ export default function ToolsSheet({
   const savePrefs = (next) => {
     localStorage.setItem(A11Y_KEY, JSON.stringify(next));
     onA11yChange(next);
+  };
+
+  const refreshPresets = () => setPresets(listPresets(createPresetStore()));
+  const refreshNotes = () => setNotes(listNotes(createNoteStore()));
+
+  const saveCurrentPreset = () => {
+    const name = presetDraftName.trim();
+    if (!name || !destination) return;
+    savePreset(createPresetStore(), {
+      name,
+      chatId: destination.chatId || '',
+      mode: destination.mode || 'rich',
+      rtl: !!destination.rtl,
+      businessConnectionId: destination.businessConnectionId || '',
+    });
+    setPresetDraftName('');
+    refreshPresets();
+  };
+
+  const applyPlaceholdersToEditor = () => {
+    if (!editor) return;
+    const text = editor.getText();
+    const out = applyPlaceholdersText(text, placeholderValues);
+    if (out.text === text) return;
+    // Replace as plain text inside the document by rebuilding paragraphs from
+    // the current text — values are escaped by the text-node replacement path
+    // in TipTap's insertContent for text nodes, but HTML strings would parse,
+    // so we insert a text node object instead.
+    const replacements = [];
+    editor.state.doc.descendants((node, pos) => {
+      if (!node.isText) return;
+      let current = node.text || '';
+      for (const [name, value] of Object.entries(placeholderValues)) {
+        if (value === undefined || value === null || value === '') continue;
+        let idx = current.indexOf(`{{${name}}}`);
+        while (idx !== -1) {
+          replacements.push({ from: pos + idx, to: pos + idx + name.length + 4, value: String(value) });
+          idx = current.indexOf(`{{${name}}}`, idx + name.length + 4);
+        }
+        const spaced = `{{ ${name} }}`;
+        idx = current.indexOf(spaced);
+        while (idx !== -1) {
+          replacements.push({ from: pos + idx, to: pos + idx + spaced.length, value: String(value) });
+          idx = current.indexOf(spaced, idx + spaced.length);
+        }
+      }
+    });
+    if (!replacements.length) return;
+    const chain = editor.chain().focus();
+    for (let i = replacements.length - 1; i >= 0; i -= 1) {
+      chain.deleteRange(replacements[i]).insertContent({ type: 'text', text: replacements[i].value });
+    }
+    chain.run();
+    onToast(t('tools.placeholdersApply'), 'success');
+  };
+
+  const addMarginNote = () => {
+    if (!editor || !noteDraft.trim()) return;
+    const { from, to } = editor.state.selection;
+    const excerpt = editor.state.doc.textBetween(from, to, ' ').trim().slice(0, 120);
+    if (!excerpt) return;
+    addNote(createNoteStore(), { excerpt, note: noteDraft.trim(), occurrence: 0 });
+    setNoteDraft('');
+    refreshNotes();
   };
 
   return (
@@ -442,6 +520,45 @@ export default function ToolsSheet({
             </>
           )}
 
+          <div className="sheet-section">{t('tools.presets')}</div>
+          <div className="tools-row">
+            <input className="dialog-input" value={presetDraftName} placeholder={t('tools.presetName')} onChange={(e) => setPresetDraftName(e.target.value)} />
+            <button type="button" className="dialog-btn" disabled={!presetDraftName.trim()} onClick={saveCurrentPreset}>{t('tools.presetSave')}</button>
+          </div>
+          {presets.length === 0 && <p className="sheet-note">{t('tools.presetEmpty')}</p>}
+          {presets.map((preset) => (
+            <div key={preset.name} className="tools-row">
+              <span className="tools-snippet">{preset.name}{preset.chatId ? `: ${preset.chatId}` : ''}</span>
+              <button type="button" className="dialog-btn" onClick={() => onApplyPreset && onApplyPreset(preset)}>{t('tools.presetApply')}</button>
+              <button type="button" className="dialog-btn danger" onClick={() => { deletePreset(createPresetStore(), preset.name); refreshPresets(); }}>{t('tools.delete')}</button>
+            </div>
+          ))}
+
+          <div className="sheet-section">{t('tools.placeholders')}</div>
+          {extractPlaceholders(editor ? editor.getText() : '').length === 0 && <p className="sheet-note">{t('tools.placeholdersNone')}</p>}
+          {extractPlaceholders(editor ? editor.getText() : '').map((name) => (
+            <div key={name} className="tools-row">
+              <span className="tools-snippet">{`{{${name}}}`}</span>
+              <input className="dialog-input" value={placeholderValues[name] || ''} placeholder={name} onChange={(e) => setPlaceholderValues({ ...placeholderValues, [name]: e.target.value })} />
+            </div>
+          ))}
+          {extractPlaceholders(editor ? editor.getText() : '').length > 0 && (
+            <button type="button" className="dialog-btn primary" onClick={applyPlaceholdersToEditor}>{t('tools.placeholdersApply')}</button>
+          )}
+
+          <div className="sheet-section">{t('tools.notes')}</div>
+          <div className="tools-row">
+            <input className="dialog-input" value={noteDraft} placeholder={t('tools.notePlaceholder')} onChange={(e) => setNoteDraft(e.target.value)} />
+            <button type="button" className="dialog-btn" disabled={!noteDraft.trim()} onClick={addMarginNote}>{t('tools.noteAdd')}</button>
+          </div>
+          {notes.length === 0 && <p className="sheet-note">{t('tools.noteEmpty')}</p>}
+          {findNotesForHtml(createNoteStore(), html || '').map((note, i) => (
+            <div key={`${note.createdAt}-${i}`} className="tools-row">
+              <span className="tools-snippet">{note.excerpt} — {note.note}</span>
+              <button type="button" className="dialog-btn danger" onClick={() => { removeNote(createNoteStore(), [...listNotes(createNoteStore())].findIndex((n) => n.createdAt === note.createdAt && n.excerpt === note.excerpt)); refreshNotes(); }}>{t('tools.delete')}</button>
+            </div>
+          ))}
+
           <div className="sheet-section">{t('library.title')}</div>
           <div className="tools-row">
             <input
@@ -458,12 +575,32 @@ export default function ToolsSheet({
             </button>
             <button type="button" className="dialog-btn" onClick={onLibraryRefresh}>{t('library.refresh')}</button>
           </div>
-          {(libraryItems || []).map((item) => (
-            <div key={item.id} className="tools-row">
-              <span className="tools-snippet">{item.kind}: {item.name}</span>
-              <button type="button" className="dialog-btn" onClick={() => onLoadLibrary(item)}>{t('library.load')}</button>
-            </div>
-          ))}
+          <div className="tools-row">
+            <input className="dialog-input" value={libraryQuery} placeholder={t('tools.librarySearch')} onChange={(e) => setLibraryQuery(e.target.value)} />
+            <select value={libraryFolder} onChange={(e) => setLibraryFolder(e.target.value)}>
+              <option value="">{t('tools.libraryUnfiled')}</option>
+              {listFolders(createLibraryMetaStore(), libraryItems || []).map((folder) => (
+                <option key={folder} value={folder}>{folder}</option>
+              ))}
+            </select>
+          </div>
+          {filterLibraryItems(createLibraryMetaStore(), libraryItems || [], { query: libraryQuery, folder: libraryFolder }).map((item) => {
+            const meta = getLibraryMeta(createLibraryMetaStore(), item);
+            return (
+              <div key={item.id} className="tools-row">
+                <span className="tools-snippet">{item.kind}: {item.name}{meta.folder ? ` · ${meta.folder}` : ''}{meta.tags.length ? ` · ${meta.tags.join(', ')}` : ''}</span>
+                <input
+                  className="dialog-input"
+                  style={{ maxWidth: 120 }}
+                  placeholder={t('tools.libraryFolder')}
+                  defaultValue={meta.folder}
+                  onBlur={(e) => setLibraryMeta(createLibraryMetaStore(), item, { folder: e.target.value })}
+                />
+                <button type="button" className="dialog-btn" onClick={() => onLoadLibrary(item)}>{t('library.load')}</button>
+                <button type="button" className="dialog-btn danger" onClick={() => onDeleteLibraryItem && onDeleteLibraryItem(item)}>{t('tools.delete')}</button>
+              </div>
+            );
+          })}
           <div className="sheet-section">{t('history.title')}</div>
           {(historyItems || []).length === 0 && <p className="sheet-note">{t('history.empty')}</p>}
           {(historyItems || []).map((item) => (

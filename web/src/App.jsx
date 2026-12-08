@@ -744,6 +744,20 @@ function Shell({ lang, onLangChange }) {
           else toast(tRef.current(humanErrorKey(res.description)), 'error');
         }}
         onLoadLibrary={(item) => { if (editor) { editor.commands.setContent(item.html, true); setSavedHtml(editor.getHTML()); } }}
+        destination={{ chatId: settings.chatId, mode, rtl: isRtl, businessConnectionId: settings.businessConnectionId }}
+        onApplyPreset={(preset) => {
+          setSettings((prev) => ({ ...prev, chatId: preset.chatId || '', businessConnectionId: preset.businessConnectionId || '' }));
+          if (preset.mode) setMode(preset.mode);
+          const nextRtl = !!preset.rtl;
+          setIsRtl(nextRtl);
+          try { localStorage.setItem(RTL_KEY, nextRtl ? '1' : '0'); } catch {}
+          notify('toast.settingsSaved', 'success');
+        }}
+        onDeleteLibraryItem={async (item) => {
+          const res = await callEndpoint('deleteLibraryItem', { id: item.id });
+          if (res.ok) loadLibraryAndHistory();
+          else toast(tRef.current(humanErrorKey(res.description)), 'error');
+        }}
         onLibraryRefresh={loadLibraryAndHistory}
         historyItems={historyItems}
         onHistoryReload={(item) => { if (editor) { editor.commands.setContent(item.html, true); setSavedHtml(editor.getHTML()); } }}

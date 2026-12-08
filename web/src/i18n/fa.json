@@ -308,5 +308,20 @@
   "dialog.healthSendAnyway": "باز هم بفرست",
   "dialog.duplicateTitle": "قبلاً فرستاده شده؟",
   "dialog.duplicateBody": "پیام یکسانی کمتر از ۱۰ دقیقه پیش به این گفت‌وگو رفت. دوباره فرستاده شود؟",
-  "dialog.duplicateConfirm": "دوباره بفرست"
+  "dialog.duplicateConfirm": "دوباره بفرست",
+  "tools.presets": "مقصدها",
+  "tools.presetName": "نام مقصد…",
+  "tools.presetSave": "ذخیرهٔ مقصد کنونی",
+  "tools.presetApply": "اعمال",
+  "tools.presetEmpty": "هنوز مقصد ذخیره‌شده‌ای نیست.",
+  "tools.placeholders": "جای‌گذاران",
+  "tools.placeholdersNone": "در پیش‌نویس جای‌گذاری نیست.",
+  "tools.placeholdersApply": "پرکردن جای‌گذاران",
+  "tools.librarySearch": "جستجوی قالب‌ها…",
+  "tools.libraryFolder": "پوشه",
+  "tools.libraryUnfiled": "بدون پوشه",
+  "tools.notes": "یادداشت‌های حاشیه‌ای",
+  "tools.noteAdd": "افزودن یادداشت برای انتخاب",
+  "tools.notePlaceholder": "یادداشت خصوصی…",
+  "tools.noteEmpty": "هنوز یادداشتی نیست."
 }
