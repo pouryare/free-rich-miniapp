@@ -266,54 +266,63 @@ export const TABLE_ACTIONS = [
     id: 'toggleHeaderRow',
     i18nKey: 'table.toggleHeader',
     icon: TableIcon,
+    allowInTableCell: true,
     run: (editor) => chain(editor).toggleHeaderRow().run(),
   },
   {
     id: 'alignLeft',
     i18nKey: 'table.alignLeft',
     icon: TableIcon,
+    allowInTableCell: true,
     run: (editor) => chain(editor).setCellAttribute('text-align', 'left').run(),
   },
   {
     id: 'alignCenter',
     i18nKey: 'table.alignCenter',
     icon: TableIcon,
+    allowInTableCell: true,
     run: (editor) => chain(editor).setCellAttribute('text-align', 'center').run(),
   },
   {
     id: 'alignRight',
     i18nKey: 'table.alignRight',
     icon: TableIcon,
+    allowInTableCell: true,
     run: (editor) => chain(editor).setCellAttribute('text-align', 'right').run(),
   },
   {
     id: 'addRow',
     i18nKey: 'table.addRow',
     icon: TableIcon,
+    allowInTableCell: true,
     run: (editor) => chain(editor).addRowAfter().run(),
   },
   {
     id: 'addColumn',
     i18nKey: 'table.addColumn',
     icon: TableIcon,
+    allowInTableCell: true,
     run: (editor) => chain(editor).addColumnAfter().run(),
   },
   {
     id: 'deleteRow',
     i18nKey: 'table.deleteRow',
     icon: TableIcon,
+    allowInTableCell: true,
     run: (editor) => chain(editor).deleteRow().run(),
   },
   {
     id: 'deleteColumn',
     i18nKey: 'table.deleteColumn',
     icon: TableIcon,
+    allowInTableCell: true,
     run: (editor) => chain(editor).deleteColumn().run(),
   },
   {
     id: 'deleteTable',
     i18nKey: 'table.delete',
     icon: TableIcon,
+    allowInTableCell: true,
     danger: true,
     run: (editor) => chain(editor).deleteTable().run(),
   },
@@ -788,8 +797,10 @@ export function isInTableCell(editor) {
  */
 export function isActionEnabled(action, editor) {
   if (!editor) return false;
-  // A table cell takes plain text only — no action in the menus applies there.
-  if (isInTableCell(editor)) return false;
+  // A table cell takes plain text only. Actions that operate on the table
+  // itself opt out via `allowInTableCell` (wave 5: the context dock shows
+  // table actions while the caret is in a cell; formatting stays refused).
+  if (isInTableCell(editor) && !action.allowInTableCell) return false;
   if (typeof action.enabled !== 'function') return true;
   return !!action.enabled(editor);
 }
