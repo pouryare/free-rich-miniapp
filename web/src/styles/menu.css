@@ -192,42 +192,6 @@
   overflow-y: auto;
 }
 
-/* ─────────────────────── Table bubble menu ─────────────────────── */
-
-.table-bubble {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 4px;
-  background: var(--menu);
-  border: 1px solid var(--outline);
-  border-radius: 11px;
-  box-shadow: var(--shadow);
-}
-
-.table-bubble-btn {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  height: 26px;
-  padding: 0 8px;
-  border: none;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--text);
-  font-size: 12px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.table-bubble-btn:hover {
-  background: var(--hover);
-}
-
-.table-bubble-btn.danger {
-  color: var(--danger);
-}
-
 .table-bubble-sep {
   width: 1px;
   height: 16px;

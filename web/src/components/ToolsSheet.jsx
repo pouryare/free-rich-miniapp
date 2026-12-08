@@ -579,6 +579,15 @@ export default function ToolsSheet({
             {t('a11y.reducedMotion')}
           </label>
 
+          <label className="tools-check">
+            <input
+              type="checkbox"
+              checked={a11y.dockEnabled !== false}
+              onChange={(event) => savePrefs({ ...a11y, dockEnabled: event.target.checked })}
+            />
+            {t('a11y.dock')}
+          </label>
+
           <div className="sheet-section">{t('tools.shortcuts')}</div>
           <div className="tools-shortcuts">
             <p>Ctrl+B / Ctrl+I / Ctrl+U — {t('shortcut.format')}</p>

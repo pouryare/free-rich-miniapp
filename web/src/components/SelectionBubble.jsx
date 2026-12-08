@@ -36,35 +36,69 @@ function blockActions() {
   return out;
 }
 
+/** Single registry chip: prevents selection loss, notifies on failure. */
+export function ActionChip({ action, editor, ctx, glyph, onAction }) {
+  const { t } = useI18n();
+  const Icon = action.icon;
+  const active = isActionActive(action, editor, ctx);
+  return (
+    <button
+      type="button"
+      className={`sb-btn${active ? ' active' : ''}`}
+      title={t(action.i18nKey)}
+      aria-label={t(action.i18nKey)}
+      aria-pressed={active}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => {
+        Promise.resolve(action.run(editor, ctx)).catch(() => ctx.notify('toast.networkError', 'error'));
+        if (onAction) onAction(action);
+      }}
+    >
+      {glyph || (Icon ? <Icon size={16} /> : t(action.i18nKey))}
+    </button>
+  );
+}
+
+/** The mark chips shared by the selection bubble and the context dock. */
+export function MarkChips({ editor, ctx, onAction }) {
+  const { t } = useI18n();
+  if (!editor) return null;
+  const marks = [...FORMAT_ACTIONS, ...(CODE_ACTION ? [CODE_ACTION] : [])];
+  const glyphs = {
+    bold: <strong>B</strong>,
+    italic: <em>I</em>,
+    underline: <u>U</u>,
+    code: '</>',
+    spoiler: t('bubble.spoiler'),
+  };
+  return (
+    <>
+      {marks.map((action) => (
+        <ActionChip key={action.id} action={action} editor={editor} ctx={ctx} glyph={glyphs[action.id]} onAction={onAction} />
+      ))}
+      <span className="table-bubble-sep" />
+      <button
+        type="button"
+        className={`sb-btn wide${editor.isActive('link') ? ' active' : ''}`}
+        title={t('toolbar.link')}
+        aria-label={t('toolbar.link')}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => {
+          Promise.resolve(insertLink(editor, ctx)).catch(() => ctx.notify('toast.networkError', 'error'));
+          if (onAction) onAction({ id: 'link' });
+        }}
+      >
+        {t('bubble.link')}
+      </button>
+      {CLEAR_ACTION && <ActionChip action={CLEAR_ACTION} editor={editor} ctx={ctx} onAction={onAction} />}
+    </>
+  );
+}
+
 export default function SelectionBubble({ editor, ctx, suppress = false }) {
   const { t } = useI18n();
   const [moreOpen, setMoreOpen] = useState(false);
   if (!editor) return null;
-
-  const run = (action) => () => {
-    Promise.resolve(action.run(editor, ctx)).catch(() => ctx.notify('toast.networkError', 'error'));
-  };
-
-  const chip = (action, glyph) => {
-    const Icon = action.icon;
-    return (
-      <button
-        key={action.id}
-        type="button"
-        className={`sb-btn${isActionActive(action, editor, ctx) ? ' active' : ''}`}
-        title={t(action.i18nKey)}
-        aria-label={t(action.i18nKey)}
-        aria-pressed={isActionActive(action, editor, ctx)}
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={run(action)}
-      >
-        {glyph || (Icon ? <Icon size={16} /> : t(action.i18nKey))}
-      </button>
-    );
-  };
-
-  const linkActive = editor.isActive('link');
-  const marks = [...FORMAT_ACTIONS, ...(CODE_ACTION ? [CODE_ACTION] : [])];
 
   return (
     <BubbleMenu
@@ -80,27 +114,7 @@ export default function SelectionBubble({ editor, ctx, suppress = false }) {
     >
       <div className="selection-bubble">
         <div className="sb-row">
-          {marks.map((action) => chip(action, {
-            bold: <strong>B</strong>,
-            italic: <em>I</em>,
-            underline: <u>U</u>,
-            code: '</>',
-            spoiler: t('bubble.spoiler'),
-          }[action.id]))}
-          <span className="table-bubble-sep" />
-          <button
-            type="button"
-            className={`sb-btn wide${linkActive ? ' active' : ''}`}
-            title={t('toolbar.link')}
-            aria-label={t('toolbar.link')}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => {
-              Promise.resolve(insertLink(editor, ctx)).catch(() => ctx.notify('toast.networkError', 'error'));
-            }}
-          >
-            {t('bubble.link')}
-          </button>
-          {CLEAR_ACTION && chip(CLEAR_ACTION)}
+          <MarkChips editor={editor} ctx={ctx} />
           <button
             type="button"
             className={`sb-btn wide${moreOpen ? ' active' : ''}`}
@@ -117,7 +131,7 @@ export default function SelectionBubble({ editor, ctx, suppress = false }) {
           <div className="sb-row sb-more-row">
             {blockActions()
               .filter((action) => isActionEnabled(action, editor))
-              .map((action) => chip(action))}
+              .map((action) => <ActionChip key={action.id} action={action} editor={editor} ctx={ctx} />)}
           </div>
         )}
       </div>

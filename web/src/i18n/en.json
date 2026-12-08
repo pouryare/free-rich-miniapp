@@ -332,5 +332,22 @@
   "tools.scheduledMedia": "Scheduled messages can’t include local files yet — send this one now instead.",
   "send.scheduleAction": "Schedule send…",
   "send.chooseMode": "Choose send mode",
-  "bubble.more": "More"
+  "bubble.more": "More",
+  "dock.label": "Context actions",
+  "dock.empty": "Start typing or insert",
+  "dock.selection": "Style selection",
+  "dock.block": "Block actions",
+  "dock.table": "Table actions",
+  "dock.media": "Media actions",
+  "dock.link": "Link actions",
+  "dock.pinned": "Pinned",
+  "dock.hide": "Hide context actions",
+  "dock.pin": "Pin this action",
+  "dock.openLink": "Open link",
+  "dock.copyLink": "Copy link",
+  "dock.removeLink": "Remove link",
+  "dock.hint.selection": "Tap ✦ to style the selection",
+  "dock.hint.table": "Table actions live in the ✦ button",
+  "dock.hint.empty": "Tap ✦ to insert media or a table",
+  "a11y.dock": "Context action button"
 }

@@ -332,5 +332,22 @@
   "tools.scheduledMedia": "پیام زمان‌بندی‌شده هنوز نمی‌تواند فایل محلی داشته باشد — این یکی را اکنون بفرستید.",
   "send.scheduleAction": "زمان‌بندی ارسال…",
   "send.chooseMode": "انتخاب حالت ارسال",
-  "bubble.more": "بیشتر"
+  "bubble.more": "بیشتر",
+  "dock.label": "اقدامات زمینه‌ای",
+  "dock.empty": "شروع تایپ یا درج کنید",
+  "dock.selection": "سبک‌دهی انتخاب",
+  "dock.block": "اقدامات بلوک",
+  "dock.table": "اقدامات جدول",
+  "dock.media": "اقدامات رسانه",
+  "dock.link": "اقدامات پیوند",
+  "dock.pinned": "سنجاق‌شده‌ها",
+  "dock.hide": "پنهان‌کردن اقدامات زمینه‌ای",
+  "dock.pin": "سنجاق‌کردن این اقدام",
+  "dock.openLink": "بازکردن پیوند",
+  "dock.copyLink": "کپی پیوند",
+  "dock.removeLink": "حذف پیوند",
+  "dock.hint.selection": "برای سبک‌دادن به انتخاب، ✦ را بزنید",
+  "dock.hint.table": "اقدامات جدول در دکمه ✦ است",
+  "dock.hint.empty": "برای درج رسانه یا جدول، ✦ را بزنید",
+  "a11y.dock": "دکمه اقدام زمینه‌ای"
 }

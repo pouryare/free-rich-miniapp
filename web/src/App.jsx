@@ -19,6 +19,7 @@ import { EditorContent } from '@tiptap/react';
 
 import BottomBar from './components/BottomBar.jsx';
 import SelectionBubble from './components/SelectionBubble.jsx';
+import ContextDock from './components/ContextDock.jsx';
 import { DialogProvider, useDialogs } from './components/Dialog.jsx';
 import Header from './components/Header.jsx';
 // Heavy panels load on first use, not at boot: first paint only needs the
@@ -28,7 +29,6 @@ const CsvWizard = lazy(() => import('./components/CsvWizard.jsx'));
 const Preview = lazy(() => import('./components/Preview.jsx'));
 const Settings = lazy(() => import('./components/Settings.jsx'));
 import { ToastProvider, useToast } from './components/Toast.jsx';
-import TableBubble from './components/TableBubble.jsx';
 import Toolbar from './components/Toolbar.jsx';
 import useTfrEditor from './components/useTfrEditor.js';
 import { lookupUpload, resolveUpload } from './editor/uploads.js';
@@ -105,6 +105,7 @@ function Shell({ lang, onLangChange }) {
   const [focusMode, setFocusMode] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [csvOpen, setCsvOpen] = useState(false);
+  const [dockState, setDockState] = useState('block');
   const [blurred, setBlurred] = useState(false);
   const [a11y, setA11y] = useState(() => {
     try { return JSON.parse(localStorage.getItem('tfr-a11y') || 'null') || { fontSize: 'normal' }; }
@@ -716,8 +717,10 @@ function Shell({ lang, onLangChange }) {
             </div>
           )}
           <EditorContent editor={editor} />
-          <TableBubble editor={editor} />
-          <SelectionBubble editor={editor} ctx={ctx} />
+          <SelectionBubble editor={editor} ctx={ctx} suppress={!focusMode && a11y.dockEnabled !== false && (dockState === 'selection' || dockState === 'table')} />
+          {!focusMode && a11y.dockEnabled !== false && (
+            <ContextDock editor={editor} ctx={ctx} onOpenCsvWizard={() => setCsvOpen(true)} onStateChange={setDockState} />
+          )}
         </div>
         {previewOpen && !focusMode && (
           <Suspense fallback={null}>
