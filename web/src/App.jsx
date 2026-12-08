@@ -19,15 +19,16 @@ import { EditorContent } from '@tiptap/react';
 
 import BottomBar from './components/BottomBar.jsx';
 import SelectionBubble from './components/SelectionBubble.jsx';
+import ContextDock from './components/ContextDock.jsx';
 import { DialogProvider, useDialogs } from './components/Dialog.jsx';
 import Header from './components/Header.jsx';
 // Heavy panels load on first use, not at boot: first paint only needs the
 // editor shell. React.lazy keeps them out of the initial app chunk.
 const ToolsSheet = lazy(() => import('./components/ToolsSheet.jsx'));
+const CsvWizard = lazy(() => import('./components/CsvWizard.jsx'));
 const Preview = lazy(() => import('./components/Preview.jsx'));
 const Settings = lazy(() => import('./components/Settings.jsx'));
 import { ToastProvider, useToast } from './components/Toast.jsx';
-import TableBubble from './components/TableBubble.jsx';
 import Toolbar from './components/Toolbar.jsx';
 import useTfrEditor from './components/useTfrEditor.js';
 import { lookupUpload, resolveUpload } from './editor/uploads.js';
@@ -103,6 +104,8 @@ function Shell({ lang, onLangChange }) {
   const [outlineOpen, setOutlineOpen] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [csvOpen, setCsvOpen] = useState(false);
+  const [dockState, setDockState] = useState('block');
   const [blurred, setBlurred] = useState(false);
   const [a11y, setA11y] = useState(() => {
     try { return JSON.parse(localStorage.getItem('tfr-a11y') || 'null') || { fontSize: 'normal' }; }
@@ -331,6 +334,15 @@ function Shell({ lang, onLangChange }) {
   }, [loadScheduled, toast]);
 
   useEffect(() => { if (toolsOpen) { loadInbox(); loadLibraryAndHistory(); loadScheduled(); } }, [toolsOpen, loadInbox, loadLibraryAndHistory, loadScheduled]);
+
+  const applyPreset = useCallback((preset) => {
+    setSettings((prev) => ({ ...prev, chatId: preset.chatId || '', businessConnectionId: preset.businessConnectionId || '' }));
+    if (preset.mode) setMode(preset.mode);
+    const nextRtl = !!preset.rtl;
+    setIsRtl(nextRtl);
+    try { localStorage.setItem(RTL_KEY, nextRtl ? '1' : '0'); } catch {}
+    notify('toast.settingsSaved', 'success');
+  }, [notify]);
 
   const dismissHints = useCallback(() => {
     localStorage.setItem('tfr-hints-seen', '1');
@@ -705,8 +717,10 @@ function Shell({ lang, onLangChange }) {
             </div>
           )}
           <EditorContent editor={editor} />
-          <TableBubble editor={editor} />
-          <SelectionBubble editor={editor} ctx={ctx} />
+          <SelectionBubble editor={editor} ctx={ctx} suppress={!focusMode && a11y.dockEnabled !== false && (dockState === 'selection' || dockState === 'table')} />
+          {!focusMode && a11y.dockEnabled !== false && (
+            <ContextDock editor={editor} ctx={ctx} onOpenCsvWizard={() => setCsvOpen(true)} onStateChange={setDockState} />
+          )}
         </div>
         {previewOpen && !focusMode && (
           <Suspense fallback={null}>
@@ -757,6 +771,8 @@ function Shell({ lang, onLangChange }) {
           onModeChange={setMode}
           sending={sending}
           onSend={handleSend}
+          onOpenSchedule={() => setToolsOpen(true)}
+          onApplyPreset={applyPreset}
           onClear={handleClear}
           onPaletteRef={(fn) => { paletteRef.current = fn; }}
         />
@@ -785,14 +801,7 @@ function Shell({ lang, onLangChange }) {
         }}
         onLoadLibrary={(item) => { if (editor) { editor.commands.setContent(item.html, true); setSavedHtml(editor.getHTML()); } }}
         destination={{ chatId: settings.chatId, mode, rtl: isRtl, businessConnectionId: settings.businessConnectionId }}
-        onApplyPreset={(preset) => {
-          setSettings((prev) => ({ ...prev, chatId: preset.chatId || '', businessConnectionId: preset.businessConnectionId || '' }));
-          if (preset.mode) setMode(preset.mode);
-          const nextRtl = !!preset.rtl;
-          setIsRtl(nextRtl);
-          try { localStorage.setItem(RTL_KEY, nextRtl ? '1' : '0'); } catch {}
-          notify('toast.settingsSaved', 'success');
-        }}
+        onApplyPreset={applyPreset}
         onDeleteLibraryItem={async (item) => {
           const res = await callEndpoint('deleteLibraryItem', { id: item.id });
           if (res.ok) loadLibraryAndHistory();
@@ -805,6 +814,7 @@ function Shell({ lang, onLangChange }) {
         onSchedule={handleSchedule}
         onCancelScheduled={handleCancelScheduled}
         onScheduledRefresh={loadScheduled}
+        onOpenCsvWizard={() => setCsvOpen(true)}
         onHistoryReload={(item) => { if (editor) { editor.commands.setContent(item.html, true); setSavedHtml(editor.getHTML()); } }}
         a11y={a11y}
         onA11yChange={setA11y}
@@ -814,6 +824,15 @@ function Shell({ lang, onLangChange }) {
       </Suspense>
 
       <Suspense fallback={null}>
+      <CsvWizard
+        open={csvOpen}
+        editor={editor}
+        onClose={() => setCsvOpen(false)}
+        onToast={(msg, type) => toast(msg, type)}
+      />
+     </Suspense>
+
+     <Suspense fallback={null}>
       <Settings
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}

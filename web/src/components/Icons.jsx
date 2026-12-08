@@ -406,6 +406,25 @@ export const ChevronRightIcon = (p) => (
   </Svg>
 );
 
+export const ChevronDownIcon = (p) => (
+  <Svg {...p}>
+    <path d="M5.5 9.5 12 16l6.5-6.5" />
+  </Svg>
+);
+
+export const PencilIcon = (p) => (
+  <Svg {...p}>
+    <path d="M16.8 3.6a2.3 2.3 0 0 1 3.2 3.2L8.6 18.2l-4.4 1.2 1.2-4.4L16.8 3.6z" />
+    <path d="M14.5 5.9l3.2 3.2" />
+  </Svg>
+);
+
+export const CloudIcon = (p) => (
+  <Svg {...p}>
+    <path d="M6.5 19a4.5 4.5 0 0 1-.4-9 6 6 0 0 1 11.7 1.5A4.2 4.2 0 0 1 17 19H6.5z" />
+  </Svg>
+);
+
 export const FileIcon = (p) => (
   <Svg {...p}>
     <path d="M13.5 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9z" />

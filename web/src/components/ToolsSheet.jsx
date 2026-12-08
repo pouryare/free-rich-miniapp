@@ -5,10 +5,9 @@
  *
  * Props are deliberately flat callbacks so App owns all state/endpoint logic.
  */
-import { useRef, useState } from 'react';
-import { CloseIcon } from './Icons.jsx';
+import { useEffect, useRef, useState } from 'react';
+import Sheet from './Sheet.jsx';
 import { useI18n } from '../i18n/index.js';
-import { csvToWizardHtml, detectHeaderRow, parseCsvWithDelimiter } from '../editor/csv-table.js';
 import { buildShareUrl } from '../editor/share-link.js';
 import { editorHtmlToMarkdown } from '../editor/markdown-export.js';
 import { createSnapshotStore, listSnapshots, snapshotHtml, removeSnapshot } from '../editor/snapshots.js';
@@ -59,15 +58,14 @@ export default function ToolsSheet({
   onSchedule,
   onCancelScheduled,
   onScheduledRefresh,
+  onOpenCsvWizard,
 }) {
   const { t } = useI18n();
   const fileRef = useRef(null);
-  const csvRef = useRef(null);
   const [signature, setSignature] = useState(() => loadJson(SIGNATURE_KEY, ''));
   const [libraryName, setLibraryName] = useState('');
   const [snippets, setSnippets] = useState(() => loadJson(SNIPPETS_KEY, []));
   const [snippetDraft, setSnippetDraft] = useState('');
-  const [csvWizard, setCsvWizard] = useState(null);
   const [findText, setFindText] = useState('');
   const [replaceText, setReplaceText] = useState('');
   const [matchCount, setMatchCount] = useState(0);
@@ -102,50 +100,10 @@ export default function ToolsSheet({
     snapshotHtml(store, labelHtml !== undefined ? labelHtml : (editor ? editor.getHTML() : html || ''));
     refreshSnapshots();
   };
-
-  const wizardPreview = (w) => {
-    if (!w) return null;
-    const rows = parseCsvWithDelimiter(w.text, w.delimiter || undefined);
-    return csvToWizardHtml(w.text, {
-      delimiter: w.delimiter || undefined,
-      headerRow: w.headerRow,
-      dropEmptyColumns: w.dropEmptyColumns,
-      normalizeDigits: w.normalizeDigits,
-    }) && { rows, headerRow: w.headerRow };
-  };
-
-  const insertFromWizard = () => {
-    if (!csvWizard || !editor) return;
-    const out = csvToWizardHtml(csvWizard.text, {
-      delimiter: csvWizard.delimiter || undefined,
-      headerRow: csvWizard.headerRow,
-      dropEmptyColumns: csvWizard.dropEmptyColumns,
-      normalizeDigits: csvWizard.normalizeDigits,
-    });
-    if (!out.html) { onToast(t('tools.csvEmpty'), 'error'); return; }
-    editor.chain().focus().insertContent(out.html).run();
-    onToast(t('tools.csvImported'), 'success');
-    setCsvWizard(null);
-    onClose();
-  };
-
-  const importFile = async (file, mode) => {
+ async (file, mode) => {
     if (!file) return;
     try {
       const text = await file.text();
-      if (mode === 'csv') {
-        if (!editor) { onToast(t('tools.csvEmpty'), 'error'); return; }
-        const rows = parseCsvWithDelimiter(text);
-        if (!rows.length) { onToast(t('tools.csvEmpty'), 'error'); return; }
-        setCsvWizard({
-          text,
-          delimiter: '',
-          headerRow: detectHeaderRow(rows),
-          dropEmptyColumns: false,
-          normalizeDigits: true,
-        });
-        return;
-      }
       onImportHtml(text);
       onClose();
     } catch {
@@ -290,15 +248,9 @@ export default function ToolsSheet({
     refreshNotes();
   };
 
+
   return (
-    <div className="overlay" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <div className="sheet">
-        <div className="sheet-head">
-          <h3>{t('tools.title')}</h3>
-          <button type="button" className="sheet-close" onClick={onClose} aria-label={t('window.close')}>
-            <CloseIcon />
-          </button>
-        </div>
+    <Sheet open={open} onClose={onClose} title={t('tools.title')}>
         <div className="sheet-body">
           <div className="sheet-section">{t('tools.files')}</div>
           <div className="tools-row">
@@ -311,6 +263,9 @@ export default function ToolsSheet({
             <button type="button" className="dialog-btn" onClick={copyRich}>
               {t('tools.copyRich')}
             </button>
+            <button type="button" className="dialog-btn" onClick={() => { onClose(); if (onOpenCsvWizard) onOpenCsvWizard(); }}>
+              {t('tools.importCsv')}
+            </button>
             <button type="button" className="dialog-btn" onClick={() => fileRef.current && fileRef.current.click()}>
               {t('tools.importHtml')}
             </button>
@@ -321,68 +276,8 @@ export default function ToolsSheet({
               accept=".html,.htm,text/html"
               onChange={(event) => { importFile(event.target.files && event.target.files[0], 'html'); event.target.value = ''; }}
             />
-            <button type="button" className="dialog-btn" onClick={() => csvRef.current && csvRef.current.click()}>
-              {t('tools.importCsv')}
-            </button>
-            <input
-              ref={csvRef}
-              type="file"
-              hidden
-              accept=".csv,text/csv"
-              onChange={(event) => { importFile(event.target.files && event.target.files[0], 'csv'); event.target.value = ''; }}
-            />
           </div>
 
-          {csvWizard && (() => {
-            const preview = wizardPreview(csvWizard);
-            const out = csvToWizardHtml(csvWizard.text, {
-              delimiter: csvWizard.delimiter || undefined,
-              headerRow: csvWizard.headerRow,
-              dropEmptyColumns: csvWizard.dropEmptyColumns,
-              normalizeDigits: csvWizard.normalizeDigits,
-            });
-            const rows = preview ? preview.rows : [];
-            return (
-              <div className="tools-wizard">
-                <div className="sheet-section">{t('tools.csvWizard')}</div>
-                <div className="tools-row">
-                  <label>{t('tools.csvDelimiter')}</label>
-                  <select value={csvWizard.delimiter} onChange={(e) => setCsvWizard({ ...csvWizard, delimiter: e.target.value })}>
-                    <option value="">{t('tools.csvAuto')}</option>
-                    <option value=",">,</option>
-                    <option value=";">;</option>
-                    <option value="\t">Tab</option>
-                  </select>
-                  <label>{t('tools.csvHeaderRow')}</label>
-                  <input
-                    className="dialog-input"
-                    type="number"
-                    min="0"
-                    max={Math.max(0, rows.length - 1)}
-                    value={csvWizard.headerRow}
-                    onChange={(e) => setCsvWizard({ ...csvWizard, headerRow: Number(e.target.value) || 0 })}
-                  />
-                </div>
-                <label className="tools-check">
-                  <input type="checkbox" checked={csvWizard.dropEmptyColumns} onChange={(e) => setCsvWizard({ ...csvWizard, dropEmptyColumns: e.target.checked })} />
-                  {t('tools.csvDropEmpty')}
-                </label>
-                <label className="tools-check">
-                  <input type="checkbox" checked={csvWizard.normalizeDigits} onChange={(e) => setCsvWizard({ ...csvWizard, normalizeDigits: e.target.checked })} />
-                  {t('tools.csvNormalizeDigits')}
-                </label>
-                {out.warnings.includes('rows') && <p className="sheet-note">{t('tools.csvRowsWarning')}</p>}
-                {out.warnings.includes('columns') && <p className="sheet-note">{t('tools.csvColsWarning')}</p>}
-                <div className="tools-wizard-preview">
-                  <div dangerouslySetInnerHTML={{ __html: out.html }} />
-                </div>
-                <div className="tools-row">
-                  <button type="button" className="dialog-btn" onClick={() => setCsvWizard(null)}>{t('tools.csvCancel')}</button>
-                  <button type="button" className="dialog-btn primary" onClick={insertFromWizard}>{t('tools.csvInsert')}</button>
-                </div>
-              </div>
-            );
-          })()}
 
           <div className="sheet-section">{t('tools.findReplace')}</div>
           <div className="tools-row">
@@ -684,6 +579,15 @@ export default function ToolsSheet({
             {t('a11y.reducedMotion')}
           </label>
 
+          <label className="tools-check">
+            <input
+              type="checkbox"
+              checked={a11y.dockEnabled !== false}
+              onChange={(event) => savePrefs({ ...a11y, dockEnabled: event.target.checked })}
+            />
+            {t('a11y.dock')}
+          </label>
+
           <div className="sheet-section">{t('tools.shortcuts')}</div>
           <div className="tools-shortcuts">
             <p>Ctrl+B / Ctrl+I / Ctrl+U — {t('shortcut.format')}</p>
@@ -695,7 +599,6 @@ export default function ToolsSheet({
             <p># / - / 1. / &gt; — {t('shortcut.typing')}</p>
           </div>
         </div>
-      </div>
-    </div>
+    </Sheet>
   );
 }

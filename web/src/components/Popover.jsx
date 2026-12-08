@@ -1,12 +1,16 @@
 /**
  * Popover — anchored floating panel used by every toolbar dropdown.
  * Positions itself under (or above, when there is no room) its anchor button,
- * clamps to the viewport and closes on outside click, Escape or resize.
+ * clamps to the viewport and closes on outside pointer-down or Escape.
+ * Viewport resizes (mobile keyboard, WebView chrome) reposition it instead of
+ * closing it — closing on resize was the mobile instant-close bug. Outside
+ * taps within the opening-gesture window are ignored (see lib/dismiss.js).
  *
  * @module components/Popover
  */
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { isOutsideTap, withinOpenGuard } from '../lib/dismiss.js';
 
 const GAP = 6;
 const EDGE = 8;
@@ -32,10 +36,11 @@ export default function Popover({
   children,
 }) {
   const panelRef = useRef(null);
+  const openedAtRef = useRef(0);
   const [pos, setPos] = useState({ top: -9999, left: -9999, ready: false });
 
-  useLayoutEffect(() => {
-    if (!open || !anchorEl || !panelRef.current) return;
+  const recompute = useCallback(() => {
+    if (!anchorEl || !panelRef.current) return;
 
     const a = anchorEl.getBoundingClientRect();
     const p = panelRef.current.getBoundingClientRect();
@@ -54,7 +59,13 @@ export default function Popover({
     left = Math.max(EDGE, Math.min(left, vw - p.width - EDGE));
 
     setPos({ top, left, ready: true });
-  }, [open, anchorEl, align, placement, children]);
+  }, [anchorEl, align, placement]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    openedAtRef.current = Date.now();
+    recompute();
+  }, [open, recompute, children]);
 
   useEffect(() => {
     if (!open) {
@@ -63,9 +74,8 @@ export default function Popover({
     }
 
     const onPointerDown = (event) => {
-      if (panelRef.current && panelRef.current.contains(event.target)) return;
-      if (anchorEl && anchorEl.contains(event.target)) return;
-      onClose();
+      if (withinOpenGuard(openedAtRef.current, Date.now())) return;
+      if (isOutsideTap(event.target, panelRef.current, anchorEl)) onClose();
     };
     const onKeyDown = (event) => {
       if (event.key === 'Escape') {
@@ -73,16 +83,19 @@ export default function Popover({
         onClose();
       }
     };
+    const onResize = () => recompute();
 
-    document.addEventListener('mousedown', onPointerDown, true);
+    document.addEventListener('pointerdown', onPointerDown, true);
     document.addEventListener('keydown', onKeyDown, true);
-    window.addEventListener('resize', onClose);
+    window.addEventListener('resize', onResize);
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', onResize);
     return () => {
-      document.removeEventListener('mousedown', onPointerDown, true);
+      document.removeEventListener('pointerdown', onPointerDown, true);
       document.removeEventListener('keydown', onKeyDown, true);
-      window.removeEventListener('resize', onClose);
+      window.removeEventListener('resize', onResize);
+      if (window.visualViewport) window.visualViewport.removeEventListener('resize', onResize);
     };
-  }, [open, anchorEl, onClose]);
+  }, [open, anchorEl, onClose, recompute]);
 
   if (!open) return null;
 

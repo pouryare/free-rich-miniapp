@@ -6,8 +6,8 @@ Editing and serialization happen entirely inside the WebView. Only the finished 
 
 > **Fork note.** This is a Mini App port of the desktop Electron app, maintained by [pouryare](https://github.com/pouryare). Version **1.0.0** is the first published release.
 
-![version](https://img.shields.io/badge/version-1.3.0-blue)
-![tests](https://img.shields.io/badge/tests-285%20passing-brightgreen)
+![version](https://img.shields.io/badge/version-1.4.0-blue)
+![tests](https://img.shields.io/badge/tests-307%20passing-brightgreen)
 ![bundle](https://img.shields.io/badge/bundle-244%20kB%20gzip-green)
 
 ---
@@ -208,6 +208,17 @@ npm run test:cf   # Cloudflare Worker: initData auth, /api/* contract, D1 round-
 | Large upload rejected | `MAX_UPLOAD_TOTAL_BYTES` reached | Lower the file size or send an `https` link instead (see Notes). |
 
 ## Changelog
+
+### 1.4.0
+
+- **Wave 5 UX release** (context-aware editor chrome on one shared action registry):
+  - **Context dock** — one floating button whose icon follows the caret context (empty / selection / block / table / media / link) and whose popover shows exactly the relevant registry actions: inserts for an empty doc, marks for a selection, block conversions, table ops (incl. Σ/sort/dedupe) in a cell, caption ops on media, and open/copy/edit/remove-link inside a link. Long-press a chip (≥600 ms) to pin it (max 6, on-device); quick tap still runs it. Includes a block edge-tab, one-time hints, and an Accessibility kill switch.
+  - **Touch foundation** — popovers/sheets no longer close on the opening tap or on mobile resize (keyboard/WebView jitter); dismissals are pointer-based with a 350 ms opening guard.
+  - **Mobile bottom sheets** — Tools, Settings, CSV wizard and the send menu render as swipe-down bottom sheets below 640 px (keyboard-aware height, safe-area padding); centered dialogs on desktop.
+  - **Split Send** — the mode pill (icon + label + chevron) sits by the send button and opens the mode/schedule/presets menu; long-pressing send opens it too.
+  - **Selection popover** — every mark (bold…marked, code, link, clear) shows its active state; “More” expands block conversions. Table cells allow table ops only (plain text otherwise). Table math also lives in the dock; the old table bubble is gone.
+  - **CSV wizard as its own sheet** — one tap from Tools (and from the dock’s empty state), preferences saved on-device.
+- Deploy notes: client-only release — no new migrations or endpoints. Cloudflare: `npm run deploy:cf` as usual; tgcloud: `npx tgcloud push` when off the waitlist.
 
 ### 1.3.0
 

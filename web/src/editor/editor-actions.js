@@ -55,6 +55,8 @@ import { sanitizeUrl } from '../lib/utils.js';
 import { UPLOAD_LIMITS, detectUploadKind, withinUploadLimit } from '../lib/uploads.js';
 import { registerUpload } from './uploads.js';
 import { cleanupSelection, moveBlock, duplicateBlock, deleteBlock, convertSelectionToList } from './extra-actions.js';
+import { sumColumnValues, formatTableNumber } from './table-math.js';
+import { sortRowsByColumn, dedupeRows } from './table-rows.js';
 
 /** Convenience: run a chained command on a focused editor. */
 const chain = (editor) => editor.chain().focus();
@@ -266,56 +268,181 @@ export const TABLE_ACTIONS = [
     id: 'toggleHeaderRow',
     i18nKey: 'table.toggleHeader',
     icon: TableIcon,
+    allowInTableCell: true,
     run: (editor) => chain(editor).toggleHeaderRow().run(),
   },
   {
     id: 'alignLeft',
     i18nKey: 'table.alignLeft',
     icon: TableIcon,
+    allowInTableCell: true,
     run: (editor) => chain(editor).setCellAttribute('text-align', 'left').run(),
   },
   {
     id: 'alignCenter',
     i18nKey: 'table.alignCenter',
     icon: TableIcon,
+    allowInTableCell: true,
     run: (editor) => chain(editor).setCellAttribute('text-align', 'center').run(),
   },
   {
     id: 'alignRight',
     i18nKey: 'table.alignRight',
     icon: TableIcon,
+    allowInTableCell: true,
     run: (editor) => chain(editor).setCellAttribute('text-align', 'right').run(),
   },
   {
     id: 'addRow',
     i18nKey: 'table.addRow',
     icon: TableIcon,
+    allowInTableCell: true,
     run: (editor) => chain(editor).addRowAfter().run(),
   },
   {
     id: 'addColumn',
     i18nKey: 'table.addColumn',
     icon: TableIcon,
+    allowInTableCell: true,
     run: (editor) => chain(editor).addColumnAfter().run(),
   },
   {
     id: 'deleteRow',
     i18nKey: 'table.deleteRow',
     icon: TableIcon,
+    allowInTableCell: true,
     run: (editor) => chain(editor).deleteRow().run(),
   },
   {
     id: 'deleteColumn',
     i18nKey: 'table.deleteColumn',
     icon: TableIcon,
+    allowInTableCell: true,
     run: (editor) => chain(editor).deleteColumn().run(),
   },
   {
     id: 'deleteTable',
     i18nKey: 'table.delete',
     icon: TableIcon,
+    allowInTableCell: true,
     danger: true,
     run: (editor) => chain(editor).deleteTable().run(),
+  },
+];
+
+/* ════════════════ 4b. Table math — Σ / sort / dedupe (wave 5 lift) ════════════════ */
+
+/**
+ * Locate the table the caret sits in plus its rows as plain cell text.
+ * (Lifted from TableBubble so the bubble and the context dock share math.)
+ * @param {object} editor
+ * @returns {{ tablePos: number, table: object, rows: string[][], colIndex: number }|null}
+ */
+function tableInfoAt(editor) {
+  try {
+    const { from } = editor.state.selection;
+    const $pos = editor.state.doc.resolve(from);
+    let tablePos = -1;
+    let colIndex = -1;
+    for (let d = $pos.depth; d >= 0; d -= 1) {
+      const node = $pos.node(d);
+      if (node.type.name === 'table') { tablePos = $pos.before(d); break; }
+      if ((node.type.name === 'tableCell' || node.type.name === 'tableHeader') && colIndex === -1) colIndex = $pos.index(d - 1);
+    }
+    if (tablePos === -1) return null;
+    const table = editor.state.doc.nodeAt(tablePos);
+    const rows = [];
+    table.descendants((node) => {
+      if (node.type.name !== 'tableRow') return true;
+      const cells = [];
+      node.forEach((cell) => cells.push(cell.textContent || ''));
+      rows.push(cells);
+      return false;
+    });
+    return { tablePos, table, rows, colIndex: colIndex < 0 ? 0 : colIndex };
+  } catch {
+    return null;
+  }
+}
+
+function tableRowsToHtml(rows) {
+  const width = Math.max(...rows.map((r) => r.length), 1);
+  const cell = (value, header) => {
+    const tag = header ? 'th' : 'td';
+    const text = String(value || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    return `<${tag}><p>${text}</p></${tag}>`;
+  };
+  const body = rows.map((r, ri) => `<tr>${Array.from({ length: width }, (_, ci) => cell(r[ci] || '', ri === 0)).join('')}</tr>`).join('');
+  return `<table><tbody>${body}</tbody></table>`;
+}
+
+function applyTableRows(editor, nextRows) {
+  const info = tableInfoAt(editor);
+  if (!info) return;
+  const end = info.tablePos + info.table.nodeSize;
+  chain(editor).deleteRange({ from: info.tablePos, to: end }).insertContent(tableRowsToHtml(nextRows)).run();
+}
+
+/** Column math shown in the table bubble + context dock. */
+export const TABLE_MATH_ACTIONS = [
+  {
+    id: 'sumColumn',
+    i18nKey: 'table.sumColumn',
+    icon: TableIcon,
+    allowInTableCell: true,
+    run: (editor, ctx) => {
+      const info = tableInfoAt(editor);
+      if (!info) return;
+      const values = info.rows.slice(1).map((r) => r[info.colIndex] || '');
+      const result = sumColumnValues(values);
+      if (result.coverage < 0.8 || result.present === 0) {
+        if (ctx && ctx.notify) ctx.notify('table.lowCoverage', 'error');
+        return;
+      }
+      const totalRow = Array.from({ length: Math.max(...info.rows.map((r) => r.length)) }, (_, ci) => {
+        if (ci === 0) return 'Σ';
+        if (ci === info.colIndex) return formatTableNumber(result.total);
+        return '';
+      });
+      applyTableRows(editor, [...info.rows, totalRow]);
+    },
+  },
+  {
+    id: 'sortAsc',
+    i18nKey: 'table.sortAsc',
+    icon: TableIcon,
+    allowInTableCell: true,
+    run: (editor) => {
+      const info = tableInfoAt(editor);
+      if (!info) return;
+      const [head, ...body] = info.rows;
+      applyTableRows(editor, [head, ...sortRowsByColumn(body, info.colIndex, 'asc')]);
+    },
+  },
+  {
+    id: 'sortDesc',
+    i18nKey: 'table.sortDesc',
+    icon: TableIcon,
+    allowInTableCell: true,
+    run: (editor) => {
+      const info = tableInfoAt(editor);
+      if (!info) return;
+      const [head, ...body] = info.rows;
+      applyTableRows(editor, [head, ...sortRowsByColumn(body, info.colIndex, 'desc')]);
+    },
+  },
+  {
+    id: 'dedupeRows',
+    i18nKey: 'table.dedupe',
+    icon: TableIcon,
+    allowInTableCell: true,
+    run: (editor) => {
+      const info = tableInfoAt(editor);
+      if (!info) return;
+      const [head, ...body] = info.rows;
+      const { rows } = dedupeRows(body);
+      applyTableRows(editor, [head, ...rows]);
+    },
   },
 ];
 
@@ -788,8 +915,10 @@ export function isInTableCell(editor) {
  */
 export function isActionEnabled(action, editor) {
   if (!editor) return false;
-  // A table cell takes plain text only — no action in the menus applies there.
-  if (isInTableCell(editor)) return false;
+  // A table cell takes plain text only. Actions that operate on the table
+  // itself opt out via `allowInTableCell` (wave 5: the context dock shows
+  // table actions while the caret is in a cell; formatting stays refused).
+  if (isInTableCell(editor) && !action.allowInTableCell) return false;
   if (typeof action.enabled !== 'function') return true;
   return !!action.enabled(editor);
 }
