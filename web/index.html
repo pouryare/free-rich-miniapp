@@ -3,34 +3,52 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-<meta http-equiv="Pragma" content="no-cache">
-<meta http-equiv="Expires" content="0">
 <title>Rich Message Editor</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
   /* Pre-React splash: inline CSS only, paints with the first HTML bytes —
-     zero extra requests. React removes #splash on mount (App useEffect). */
+     zero extra requests. It mirrors the real editor layout (top bar,
+     toolbar pills, text lines, bottom bar) so first paint already looks
+     like the app. React removes #splash on mount (App useEffect). */
   html, body { margin: 0; padding: 0; background: #0e1621; color: #f5f5f5; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   @media (prefers-color-scheme: light) { html, body { background: #fff; color: #111; } }
-  #splash { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px; box-sizing: border-box; }
-  #splash .splash-logo { width: 56px; height: 56px; border-radius: 16px; background: linear-gradient(110deg, #1c2937 30%, #2f4a63 50%, #1c2937 70%); background-size: 220% 100%; animation: splash-shimmer 1.3s linear infinite; display: flex; align-items: center; justify-content: center; font-size: 26px; }
-  #splash .splash-title { height: 18px; width: 190px; border-radius: 9px; background: linear-gradient(110deg, #1c2937 30%, #35506b 50%, #1c2937 70%); background-size: 220% 100%; animation: splash-shimmer 1.3s linear infinite; }
-  #splash .splash-sub { height: 12px; width: 130px; border-radius: 6px; background: linear-gradient(110deg, #17212b 30%, #2b4359 50%, #17212b 70%); background-size: 220% 100%; animation: splash-shimmer 1.3s linear infinite; animation-delay: .15s; }
-  #splash .splash-bar { width: 180px; height: 8px; border-radius: 4px; background: #1c2937; overflow: hidden; }
-  #splash .splash-bar > span { display: block; height: 100%; width: 40%; border-radius: 4px; background: #4da3e8; animation: splash-slide 1.1s ease-in-out infinite; }
+  #splash { position: fixed; inset: 0; display: flex; flex-direction: column; box-sizing: border-box; }
+  #splash .shell-top { display: flex; gap: 10px; align-items: center; padding: 10px 12px; }
+  #splash .shell-dot { width: 30px; height: 30px; border-radius: 50%; background: linear-gradient(110deg, #1c2937 30%, #2f4a63 50%, #1c2937 70%); background-size: 220% 100%; animation: splash-shimmer 1.3s linear infinite; flex: none; }
+  #splash .shell-bar { height: 30px; border-radius: 15px; background: linear-gradient(110deg, #1c2937 30%, #2f4a63 50%, #1c2937 70%); background-size: 220% 100%; animation: splash-shimmer 1.3s linear infinite; }
+  #splash .shell-tools { display: flex; gap: 8px; padding: 4px 12px 10px; }
+  #splash .shell-pill { height: 28px; border-radius: 14px; background: linear-gradient(110deg, #1c2937 30%, #2f4a63 50%, #1c2937 70%); background-size: 220% 100%; animation: splash-shimmer 1.3s linear infinite; }
+  #splash .shell-lines { flex: 1; padding: 6px 16px; display: flex; flex-direction: column; gap: 12px; }
+  #splash .shell-line { height: 14px; border-radius: 7px; background: linear-gradient(110deg, #17212b 30%, #2b4359 50%, #17212b 70%); background-size: 220% 100%; animation: splash-shimmer 1.3s linear infinite; }
+  #splash .shell-bottom { display: flex; gap: 10px; align-items: center; padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)); }
+  #splash .shell-send { width: 44px; height: 44px; border-radius: 50%; margin-inline-start: auto; background: linear-gradient(110deg, #1c2937 30%, #35506b 50%, #1c2937 70%); background-size: 220% 100%; animation: splash-shimmer 1.3s linear infinite; flex: none; }
   #splash.splash-done { opacity: 0; pointer-events: none; transition: opacity .25s ease; }
   @keyframes splash-shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
-  @keyframes splash-slide { 0% { transform: translateX(-110%); } 100% { transform: translateX(280%); } }
-  @media (prefers-reduced-motion: reduce) { #splash .splash-logo, #splash .splash-title, #splash .splash-sub, #splash .splash-bar > span { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { #splash .shell-dot, #splash .shell-bar, #splash .shell-pill, #splash .shell-line, #splash .shell-send { animation: none; } }
 </style>
 </head>
 <body>
-  <div id="splash" role="status" aria-label="Loading">
-    <div class="splash-logo" aria-hidden="true">✍️</div>
-    <div class="splash-title" aria-hidden="true"></div>
-    <div class="splash-sub" aria-hidden="true"></div>
-    <div class="splash-bar" aria-hidden="true"><span></span></div>
+  <div id="splash" role="status" aria-label="Loading" aria-hidden="true">
+    <div class="shell-top">
+      <div class="shell-dot"></div><div class="shell-dot"></div><div class="shell-dot"></div><div class="shell-dot"></div>
+      <div class="shell-bar" style="flex:1"></div>
+      <div class="shell-dot"></div>
+    </div>
+    <div class="shell-tools">
+      <div class="shell-pill" style="width:52px"></div><div class="shell-pill" style="width:52px"></div><div class="shell-pill" style="width:52px"></div><div class="shell-pill" style="width:52px"></div><div class="shell-pill" style="width:52px"></div>
+    </div>
+    <div class="shell-lines">
+      <div class="shell-line" style="width:92%"></div>
+      <div class="shell-line" style="width:74%"></div>
+      <div class="shell-line" style="width:83%"></div>
+      <div class="shell-line" style="width:58%"></div>
+    </div>
+    <div class="shell-bottom">
+      <div class="shell-dot"></div>
+      <div class="shell-bar" style="width:150px"></div>
+      <div class="shell-dot"></div>
+      <div class="shell-send"></div>
+    </div>
   </div>
   <div id="root"></div>
   <script type="module" src="/src/main.jsx"></script>

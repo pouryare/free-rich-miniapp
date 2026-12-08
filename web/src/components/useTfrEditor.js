@@ -12,14 +12,11 @@ import { useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Underline from '@tiptap/extension-underline';
 import Placeholder from '@tiptap/extension-placeholder';
-import TextAlign from '@tiptap/extension-text-align';
 import Table from '@tiptap/extension-table';
 import TableRow from '@tiptap/extension-table-row';
 import TableCell from '@tiptap/extension-table-cell';
 import TableHeader from '@tiptap/extension-table-header';
 import Highlight from '@tiptap/extension-highlight';
-import TextStyle from '@tiptap/extension-text-style';
-import Color from '@tiptap/extension-color';
 import Link from '@tiptap/extension-link';
 import Image from '@tiptap/extension-image';
 import TaskList from '@tiptap/extension-task-list';
@@ -98,8 +95,6 @@ export default function useTfrEditor({ placeholder, onUpdate, t, onPasteRejected
       Subscript,
       Superscript,
       Highlight.configure({ multicolor: false }),
-      TextStyle,
-      Color,
       Link.configure({ openOnClick: false, autolink: true, protocols: ['http', 'https', 'tg'] }),
       SafeImage.configure({ inline: false, allowBase64: false }),
       TaskList,
@@ -108,7 +103,6 @@ export default function useTfrEditor({ placeholder, onUpdate, t, onPasteRejected
       TableRow,
       TableCell,
       TableHeader,
-      TextAlign.configure({ types: ['heading', 'paragraph'] }),
       Placeholder.configure({ placeholder }),
       Spoiler,
       InlineMath,

@@ -5,8 +5,38 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 
+/**
+ * Inject <link rel="modulepreload"> for the vendor chunk and the entry
+ * chunk so both downloads start during HTML parsing instead of waiting
+ * for the module graph to be discovered. Build-time only.
+ */
+function modulePreloadHints() {
+  let entryFile = null;
+  let vendorFile = null;
+  return {
+    name: 'modulepreload-hints',
+    generateBundle(_options, bundle) {
+      for (const [fileName, asset] of Object.entries(bundle)) {
+        if (asset.type !== 'chunk') continue;
+        if (fileName.includes('assets/vendor-')) vendorFile = fileName;
+        if (asset.isEntry) entryFile = fileName;
+      }
+    },
+    transformIndexHtml: {
+      order: 'post',
+      handler(html) {
+        const links = [];
+        if (entryFile) links.push(`<link rel="modulepreload" href="/${entryFile}">`);
+        if (vendorFile) links.push(`<link rel="modulepreload" href="/${vendorFile}">`);
+        if (!links.length) return html;
+        return html.replace('</head>', `${links.join('\n')}\n</head>`);
+      },
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), modulePreloadHints()],
   root: 'web',
   // Served from the root of app<id>.tgcloud.ai, so the default base is right.
   build: {

@@ -64,6 +64,23 @@ function Shell({ lang, onLangChange }) {
       setTimeout(() => splash.remove(), 300);
     }
   }, []);
+  // Idle-prefetch lazy panels so first open feels instant. Skipped on
+  // save-data or slow connections; failures are silent by design.
+  useEffect(() => {
+    const conn = typeof navigator !== 'undefined' ? navigator.connection : null;
+    if (conn && (conn.saveData || conn.effectiveType === '2g' || conn.effectiveType === 'slow-2g')) return undefined;
+    const prefetch = () => {
+      import('./components/Preview.jsx').catch(() => {});
+      import('./components/ToolsSheet.jsx').catch(() => {});
+      import('./components/Settings.jsx').catch(() => {});
+    };
+    if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+      const id = window.requestIdleCallback(prefetch, { timeout: 4000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const timer = setTimeout(prefetch, 2000);
+    return () => clearTimeout(timer);
+  }, []);
   const toast = useToast();
   const { askText, askLink, askMedia, confirm } = useDialogs();
 
