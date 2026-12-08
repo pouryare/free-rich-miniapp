@@ -94,7 +94,7 @@ describe('sanitizeUrl', () => {
 
 describe('isValidToken', () => {
   it('accepts valid bot tokens', () => {
-    expect(isValidToken('123456789:ABCdefGHIjklMNOpqrsTUVwxyz0123456789')).toBe(true);
+    expect(isValidToken('123456789:AAFakeTokenForTestsOnly1234567890xxx')).toBe(true);
   });
 
   it('rejects invalid tokens', () => {

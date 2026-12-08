@@ -57,6 +57,7 @@ export default function Settings({ open, onClose, settings, onSaved, theme, onTh
 
           <label htmlFor="set-edit">{t('settings.editId')}</label>
           <input id="set-edit" type="text" inputMode="numeric" value={editId} onChange={(e) => setEditId(e.target.value)} placeholder={t('settings.editIdPlaceholder')} autoComplete="off" />
+          <p className="sheet-note">{t('settings.editIdHelp')}</p>
 
           <label htmlFor="set-business">{t('settings.businessId')}</label>
           <input id="set-business" type="text" value={businessId} onChange={(e) => setBusinessId(e.target.value)} placeholder={t('settings.businessIdPlaceholder')} autoComplete="off" />

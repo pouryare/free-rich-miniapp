@@ -1,0 +1,41 @@
+{
+	// Cloudflare deployment of the same Mini App. The tgcloud deployment
+	// (tgcloud.jsonc, `npm run deploy`) is unchanged — pick a platform per bot.
+	// Docs: https://developers.cloudflare.com/workers/wrangler/configuration/
+	//
+	// SECRETS: never put credential values in this file. The bot token lives
+	// in Wrangler secrets (`npx wrangler secret put BOT_TOKEN`), optionally
+	// WEBHOOK_SECRET the same way. Local dev uses a git-ignored `.dev.vars`
+	// (see .dev.vars.example). Copy this file to `wrangler.local.jsonc`
+	// (git-ignored) and fill in your real database_id + MINI_APP_URL there
+	// for your own deploys; this committed file stays a shareable template.
+	"name": "free-rich-miniapp",
+	"main": "cloudflare/index.js",
+	"compatibility_date": "2024-11-01",
+	"assets": {
+		"directory": "./dist",
+		"binding": "ASSETS",
+		"not_found_handling": "single-page-application",
+		"headers": {
+			"/assets/*": {
+				"Cache-Control": "public, max-age=31536000, immutable"
+			}
+		}
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "free-rich-miniapp",
+			// Placeholder: run `npx wrangler d1 create free-rich-miniapp`,
+			// then paste the printed database_id here (or keep it only in
+			// your git-ignored wrangler.local.jsonc).
+			"database_id": "00000000-0000-0000-0000-000000000000",
+			"migrations_dir": "cloudflare/migrations"
+		}
+	],
+	"vars": {
+		// Public URL of THIS deployment; used by the /start webhook button.
+		// After the first deploy, set it to the workers.dev (or custom) URL.
+		"MINI_APP_URL": "https://free-rich-miniapp.example.workers.dev"
+	}
+}

@@ -185,9 +185,17 @@ function Shell({ lang, onLangChange }) {
       return;
     }
     if (mode === 'edit' && !settings.editId) {
-      notify('toast.needEditId', 'error');
-      setSettingsOpen(true);
-      return;
+      // No ID set: offer to edit the caller's own last message (server resolves it).
+      const yes = await confirm({
+        titleKey: 'dialog.editLastTitle',
+        bodyKey: 'dialog.editLastBody',
+        confirmKey: 'dialog.editLastConfirm',
+        cancelKey: 'dialog.editLastCancel',
+      });
+      if (!yes) {
+        setSettingsOpen(true);
+        return;
+      }
     }
     // Empty chatId = the caller's own chat with the bot (resolved server-side).
     const chatId = settings.chatId || undefined;

@@ -3,6 +3,7 @@ import { MAX_UPLOAD_TOTAL_BYTES } from "../lib/limits.js";
 import { validateRichHtml, validateUploads } from "../lib/validate.js";
 import { buildRichMessage } from "../lib/richbody.js";
 import { resolveTarget } from "../lib/target.js";
+import { recordLastSent, getLastSent } from "../lib/lastSent.js";
 
 const DRAFT_ID = 1;
 
@@ -37,13 +38,20 @@ export default async function (input, ctx) {
       return { ok: true, message_id: null };
     }
     if (mode === "edit") {
-      const messageId = Number(input.messageId);
-      if (!Number.isInteger(messageId) || messageId <= 0) throw new EndpointError("A message ID is required.", { field: "messageId" });
+      // No explicit ID: fall back to the caller's own last bot-sent message
+      // in this chat (keyed by authenticated user — owner-only by construction).
+      let messageId = Number(input.messageId);
+      if (!Number.isInteger(messageId) || messageId <= 0) {
+        messageId = await getLastSent(userId, chatId);
+        if (!messageId) throw new EndpointError("No recent message to edit. Send one first, or set a message ID in Settings.", { field: "messageId" });
+      }
       await api.editMessageText({ chat_id: chatId, message_id: messageId, rich_message });
       return { ok: true, message_id: messageId };
     }
     const result = await api.sendRichMessage({ chat_id: chatId, rich_message });
-    return { ok: true, message_id: result && result.message_id !== undefined ? result.message_id : null };
+    const sentId = result && result.message_id !== undefined ? result.message_id : null;
+    if (sentId) await recordLastSent(userId, chatId, sentId);
+    return { ok: true, message_id: sentId };
   } catch (e) {
     if (e instanceof BotApiError) throw new EndpointError(e.description || "Telegram rejected the message.", { code: e.code });
     throw e;

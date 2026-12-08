@@ -251,7 +251,7 @@ export function DialogProvider({ children }) {
 
             <div className="dialog-actions">
               <button type="button" className="dialog-btn" onClick={() => finish(cancelled)}>
-                {t('dialog.cancel')}
+                {(dialog.options.cancelKey ? t(dialog.options.cancelKey) : t('dialog.cancel'))}
               </button>
               <button
                 type="button"
