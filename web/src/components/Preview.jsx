@@ -357,6 +357,8 @@ function renderBlock(block, index) {
  */
 export default function Preview({ html, isRtl, onClose }) {
   const { t } = useI18n();
+  const [frame, setFrame] = useState('phone');
+  const [previewDark, setPreviewDark] = useState(true);
 
   const blocks = useMemo(() => {
     if (!html) return [];
@@ -375,6 +377,20 @@ export default function Preview({ html, isRtl, onClose }) {
         <span className="preview-count">
           {blocks.length > 0 ? t('preview.blocks', { count: blocks.length }) : ''}
         </span>
+        <select className="preview-frame-select" value={frame} onChange={(event) => setFrame(event.target.value)} aria-label={t('preview.frame')}>
+          <option value="phone">{t('preview.framePhone')}</option>
+          <option value="tablet">{t('preview.frameTablet')}</option>
+          <option value="desktop">{t('preview.frameDesktop')}</option>
+        </select>
+        <button
+          type="button"
+          className="tl-btn"
+          title={previewDark ? t('preview.light') : t('preview.dark')}
+          aria-label={previewDark ? t('preview.light') : t('preview.dark')}
+          onClick={() => setPreviewDark((v) => !v)}
+        >
+          {previewDark ? '☀' : '☾'}
+        </button>
         <button
           type="button"
           className="tl-btn"
@@ -386,6 +402,7 @@ export default function Preview({ html, isRtl, onClose }) {
       </div>
 
       <div className="preview-scroll">
+        <div className={`preview-frame frame-${frame}${previewDark ? ' preview-dark' : ' preview-light'}`}>
         {blocks.length === 0 ? (
           <p className="preview-empty">{t('preview.empty')}</p>
         ) : (
@@ -393,6 +410,7 @@ export default function Preview({ html, isRtl, onClose }) {
             {blocks.map(renderBlock)}
           </div>
         )}
+        </div>
       </div>
     </aside>
   );

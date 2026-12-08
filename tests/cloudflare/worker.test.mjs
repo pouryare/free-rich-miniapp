@@ -9,14 +9,24 @@ import assert from 'node:assert/strict';
 function fakeDb() {
   const rows = new Map();        // drafts: user_id -> row
   const lastSent = new Map();    // last_sent: "userId|chatId" -> message_id
+  const inbox = [];              // inbox rows {id,user_id,text,url,created_at}
+  const library = [];            // library rows {id,user_id,kind,name,html,created_at}
+  const history = [];            // history rows {id,user_id,chat_id,message_id,html,created_at}
+  let seq = 1;
   return {
     rows,
     lastSent,
+    inbox,
+    library,
+    history,
     prepare(sql) {
       const isSelect = /SELECT/i.test(sql);
       const isInsert = /INSERT/i.test(sql);
       const isDelete = /DELETE/i.test(sql);
       const isLastSent = /last_sent/i.test(sql);
+      const isInbox = /\binbox\b/i.test(sql);
+      const isLibrary = /\blibrary\b/i.test(sql);
+      const isHistory = /\bhistory\b/i.test(sql);
       let args = [];
       const stmt = {
         bind(...a) { args = a; return stmt; },
@@ -26,6 +36,8 @@ function fakeDb() {
             const mid = lastSent.get(args[0] + '|' + args[1]);
             return mid === undefined ? null : { message_id: mid };
           }
+          if (isLibrary) return library.find((r) => r.id === args[1] && r.user_id === args[0]) || null;
+          if (isInbox) return inbox.find((r) => r.id === args[1] && r.user_id === args[0]) || null;
           const row = rows.get(args[0]);
           return row ? { html: row.html, prefs: row.prefs, updated_at: row.updated_at } : null;
         },
@@ -34,17 +46,45 @@ function fakeDb() {
             if (isLastSent) {
               const [user_id, chat_id, message_id] = args;
               lastSent.set(user_id + '|' + chat_id, message_id);
+            } else if (isInbox) {
+              const [user_id, text, url, created_at] = args;
+              inbox.push({ id: seq++, user_id, text, url, created_at });
+            } else if (isLibrary) {
+              const [user_id, kind, name, html, created_at] = args;
+              const existing = library.find((r) => r.user_id === user_id && r.kind === kind && r.name === name);
+              if (existing) existing.html = html;
+              else library.push({ id: seq++, user_id, kind, name, html, created_at });
+            } else if (isHistory) {
+              const [user_id, chat_id, message_id, html, created_at] = args;
+              history.push({ id: seq++, user_id, chat_id, message_id, html, created_at });
             } else {
               const [user_id, html, prefs, updated_at] = args;
               rows.set(user_id, { html, prefs, updated_at });
             }
           } else if (isDelete) {
-            rows.delete(args[0]);
+            if (isInbox) {
+              if (sql.includes('WHERE id')) {
+                const i = inbox.findIndex((r) => r.id === args[1] && r.user_id === args[0]);
+                if (i >= 0) inbox.splice(i, 1);
+              } else {
+                for (let i = inbox.length - 1; i >= 0; i--) if (inbox[i].user_id === args[0]) inbox.splice(i, 1);
+              }
+            } else if (isLibrary) {
+              const i = library.findIndex((r) => r.id === args[1] && r.user_id === args[0]);
+              if (i >= 0) library.splice(i, 1);
+            } else {
+              rows.delete(args[0]);
+            }
           }
           return { success: true };
         },
       };
-      if (isSelect) stmt.all = async () => ({ results: [...rows.values()] });
+      if (isSelect) stmt.all = async () => {
+        if (isInbox) return { results: inbox.filter((r) => r.user_id === args[0]) };
+        if (isLibrary) return { results: library.filter((r) => r.user_id === args[0]) };
+        if (isHistory) return { results: history.filter((r) => r.user_id === args[0]) };
+        return { results: [...rows.values()] };
+      };
       return stmt;
     },
   };
@@ -213,4 +253,103 @@ test('edit-last: records sender, resolves owner only, never another user', async
   assert.equal(bobEdit.data.ok, false);
   assert.equal(bobEdit.data.field, 'messageId');
   assert.equal(bobEdit.calls.length, 0, 'no Bot API call allowed for non-owner');
+});
+
+test('webhook collects private text into the sender inbox only', async () => {
+  const e = env();
+  const calls = [];
+  const req = new Request('http://localhost/webhook', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: { chat: { id: 555, type: 'private' }, from: { id: 555 }, text: 'remember this https://example.com/a' } }),
+  });
+  const res = await worker.fetch(req, e, { __fetchImpl: fakeTelegram(calls) });
+  assert.equal(res.status, 200);
+  assert.equal(e.DB.inbox.length, 1);
+  assert.equal(e.DB.inbox[0].user_id, 555);
+  assert.match(e.DB.inbox[0].text, /remember this/);
+});
+
+test('listInbox/deleteInboxItem are owner-scoped', async () => {
+  const e = env();
+  const now = Math.floor(Date.now() / 1000);
+  const alice = await signInitData({ id: 111 }, now);
+  const bob = await signInitData({ id: 222 }, now);
+  e.DB.inbox.push({ id: 9, user_id: 111, text: 'alice note', url: null, created_at: now });
+  const bobList = await callApi(e, bob, 'listInbox', {});
+  assert.equal(bobList.data.items.length, 0);
+  const aliceList = await callApi(e, alice, 'listInbox', {});
+  assert.equal(aliceList.data.items.length, 1);
+  const bobDelete = await callApi(e, bob, 'deleteInboxItem', { id: 9 });
+  assert.equal(bobDelete.data.ok, true);
+  assert.equal(e.DB.inbox.length, 1, 'bob must not delete alice item');
+  const aliceDelete = await callApi(e, alice, 'deleteInboxItem', { id: 9 });
+  assert.equal(aliceDelete.data.ok, true);
+  assert.equal(e.DB.inbox.length, 0);
+});
+
+test('deleteMessage only deletes the caller recorded last message', async () => {
+  const e = env();
+  const now = Math.floor(Date.now() / 1000);
+  const alice = await signInitData({ id: 111 }, now);
+  const bob = await signInitData({ id: 222 }, now);
+  await callApi(e, alice, 'sendRich', { html: '<p>mine</p>' });
+  const wrongOwner = await callApi(e, bob, 'deleteMessage', { messageId: 7 });
+  assert.equal(wrongOwner.data.ok, false);
+  assert.equal(wrongOwner.calls.length, 0, 'no Bot API delete for non-owner');
+  const mine = await callApi(e, alice, 'deleteMessage', { messageId: 7 });
+  assert.equal(mine.data.ok, true);
+  assert.ok(mine.calls.some((c) => String(c.url).includes('deleteMessage')));
+});
+
+test('library save/list/delete round-trips and stays owner-scoped', async () => {
+  const e = env();
+  const now = Math.floor(Date.now() / 1000);
+  const alice = await signInitData({ id: 111 }, now);
+  const bob = await signInitData({ id: 222 }, now);
+  const saved = await callApi(e, alice, 'saveLibraryItem', { kind: 'template', name: 'Intro', html: '<p>hi</p>' });
+  assert.equal(saved.data.ok, true);
+  const list = await callApi(e, alice, 'listLibrary', { kind: 'template' });
+  assert.equal(list.data.items.length, 1);
+  assert.equal(list.data.items[0].name, 'Intro');
+  const bobList = await callApi(e, bob, 'listLibrary', { kind: 'template' });
+  assert.equal(bobList.data.items.length, 0);
+  const id = list.data.items[0].id;
+  await callApi(e, bob, 'deleteLibraryItem', { id });
+  assert.equal(e.DB.library.length, 1);
+  await callApi(e, alice, 'deleteLibraryItem', { id });
+  assert.equal(e.DB.library.length, 0);
+});
+
+test('successful rich sends are recorded in history', async () => {
+  const e = env();
+  const now = Math.floor(Date.now() / 1000);
+  const alice = await signInitData({ id: 111 }, now);
+  await callApi(e, alice, 'sendRich', { html: '<p>stored</p>' });
+  assert.equal(e.DB.history.length, 1);
+  const list = await callApi(e, alice, 'listHistory', {});
+  assert.equal(list.data.items.length, 1);
+  assert.equal(list.data.items[0].html, '<p>stored</p>');
+});
+
+test('linkCard refuses private/internal targets (SSRF guard)', async () => {
+  const e = env();
+  const now = Math.floor(Date.now() / 1000);
+  const alice = await signInitData({ id: 111 }, now);
+  for (const url of ['http://127.0.0.1/admin', 'http://localhost:8787/', 'http://10.0.0.5/x', 'http://[::1]/', 'ftp://example.com/x']) {
+    const r = await callApi(e, alice, 'linkCard', { url });
+    assert.equal(r.data.ok, false, url);
+  }
+});
+
+test('multi-chat send reports per-destination results', async () => {
+  const e = env();
+  const now = Math.floor(Date.now() / 1000);
+  const alice = await signInitData({ id: 111 }, now);
+  const r = await callApi(e, alice, 'sendRichMulti', { html: '<p>both</p>', chatIds: [111, 222] });
+  assert.equal(r.data.ok, false, '222 is not admin-verifiable here so partial');
+  assert.ok(Array.isArray(r.data.results));
+  assert.equal(r.data.results.length, 2);
+  const okOnes = r.data.results.filter((x) => x.ok);
+  assert.equal(okOnes.length, 1, 'own chat succeeds');
 });

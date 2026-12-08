@@ -6,9 +6,9 @@ Editing and serialization happen entirely inside the WebView. Only the finished 
 
 > **Fork note.** This is a Mini App port of the desktop Electron app, maintained by [pouryare](https://github.com/pouryare). Version **1.0.0** is the first published release.
 
-![version](https://img.shields.io/badge/version-1.1.0-blue)
-![tests](https://img.shields.io/badge/tests-205%20passing-brightgreen)
-![bundle](https://img.shields.io/badge/bundle-236%20kB%20gzip-green)
+![version](https://img.shields.io/badge/version-1.2.0-blue)
+![tests](https://img.shields.io/badge/tests-248%20passing-brightgreen)
+![bundle](https://img.shields.io/badge/bundle-247%20kB%20gzip-green)
 
 ---
 
@@ -208,6 +208,13 @@ npm run test:cf   # Cloudflare Worker: initData auth, /api/* contract, D1 round-
 | Large upload rejected | `MAX_UPLOAD_TOTAL_BYTES` reached | Lower the file size or send an `https` link instead (see Notes). |
 
 ## Changelog
+
+### 1.2.0
+
+- **Waves 1–3 usability release** (via `/pourya` audit): autosave with saved-time indicator, post-send Undo/New actions, non-private destination confirmation, floating selection toolbar, live limit meters (chars/blocks/media), human-readable errors with Retry, smart paste (Markdown/URL lists), typing shortcuts (`#`, `-`, `1.`, `>`, `---`), `/` insert palette, auto-refresh outline navigator, focus mode, smart cleanup with Persian normalization, selection conversions, block duplicate/move/delete.
+- **Media & reuse**: multi-file pick (2+ becoming a slideshow), paste/drop media, local-file collages, HTML export/import, CSV-to-table import, shareable fragment draft links, phone/tablet/desktop preview frames with independent light/dark, table header/alignment actions, first-run hints, shortcuts sheet, formula symbol pad, personal signature + snippets, accessibility settings (font size, touch targets, reduced motion), privacy blur, media organisation via block actions.
+- **Backend (both platforms)**: collect-to-editor inbox (forward text to the bot), undo-send (`deleteMessage`, owner-only), multi-destination send with per-chat results, templates/named drafts + sent history, SSRF-guarded link cards, offline send outbox with auto-retry on reconnect. Poll blocks were spiked and **dropped** (no poll element in the rich vocabulary yet — see `docs/superpowers/specs/2026-12-08-poll-spike-decision.md`).
+- Deploy notes: Cloudflare needs `npm run db:cf:migrate` (migration `0004_phase3.sql`); tgcloud needs `npx tgcloud login`, `npx tgcloud migrate --yes`, `npm run deploy`.
 
 ### 1.1.0
 

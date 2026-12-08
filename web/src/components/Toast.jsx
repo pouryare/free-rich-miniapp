@@ -22,12 +22,13 @@ export function useToast() {
 export function ToastProvider({ children }) {
   const [toasts, setToasts] = useState([]);
 
-  const toast = useCallback((msg, type = 'info') => {
+  const toast = useCallback((msg, type = 'info', options = {}) => {
     const id = Date.now() + Math.random();
-    setToasts((prev) => [...prev, { id, msg, type }]);
+    const entry = { id, msg, type, actionLabel: options.actionLabel, onAction: options.onAction };
+    setToasts((prev) => [...prev, entry]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 2500);
+    }, options.duration || 4000);
   }, []);
 
   return (
@@ -35,7 +36,22 @@ export function ToastProvider({ children }) {
       {children}
       <div id="toast-container">
         {toasts.map((t) => (
-          <div key={t.id} className={`toast ${t.type}`}>{t.msg}</div>
+          <div key={t.id} className={`toast ${t.type}`}>
+            <span>{t.msg}</span>
+            {t.onAction && (
+              <button
+                type="button"
+                className="toast-action"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  t.onAction();
+                  setToasts((prev) => prev.filter((x) => x.id !== t.id));
+                }}
+              >
+                {t.actionLabel}
+              </button>
+            )}
+          </div>
         ))}
       </div>
     </ToastContext.Provider>

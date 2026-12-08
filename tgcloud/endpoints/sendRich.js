@@ -4,6 +4,7 @@ import { validateRichHtml, validateUploads } from "../lib/validate.js";
 import { buildRichMessage } from "../lib/richbody.js";
 import { resolveTarget } from "../lib/target.js";
 import { recordLastSent, getLastSent } from "../lib/lastSent.js";
+import { recordHistory } from "../lib/phase3.js";
 
 const DRAFT_ID = 1;
 
@@ -50,7 +51,10 @@ export default async function (input, ctx) {
     }
     const result = await api.sendRichMessage({ chat_id: chatId, rich_message });
     const sentId = result && result.message_id !== undefined ? result.message_id : null;
-    if (sentId) await recordLastSent(userId, chatId, sentId);
+    if (sentId) {
+      await recordLastSent(userId, chatId, sentId);
+      await recordHistory(userId, chatId, sentId, html);
+    }
     return { ok: true, message_id: sentId };
   } catch (e) {
     if (e instanceof BotApiError) throw new EndpointError(e.description || "Telegram rejected the message.", { code: e.code });
