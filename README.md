@@ -6,9 +6,9 @@ Editing and serialization happen entirely inside the WebView. Only the finished 
 
 > **Fork note.** This is a Mini App port of the desktop Electron app, maintained by [pouryare](https://github.com/pouryare). Version **1.0.0** is the first published release.
 
-![version](https://img.shields.io/badge/version-1.2.0-blue)
-![tests](https://img.shields.io/badge/tests-248%20passing-brightgreen)
-![bundle](https://img.shields.io/badge/bundle-247%20kB%20gzip-green)
+![version](https://img.shields.io/badge/version-1.2.1-blue)
+![tests](https://img.shields.io/badge/tests-251%20passing-brightgreen)
+![bundle](https://img.shields.io/badge/bundle-244%20kB%20gzip-green)
 
 ---
 
@@ -208,6 +208,12 @@ npm run test:cf   # Cloudflare Worker: initData auth, /api/* contract, D1 round-
 | Large upload rejected | `MAX_UPLOAD_TOTAL_BYTES` reached | Lower the file size or send an `https` link instead (see Notes). |
 
 ## Changelog
+
+### 1.2.1
+
+- **Top-bar icons consistent**: outline/focus/tools are now stroke SVG icons matching the rest of the header (the toolbox emoji rendered red on some clients).
+- **Meters quiet until needed**: character, block, and media meters (with progress bars) appear only at ≥80% usage.
+- **Loading speed**: shimmer skeleton splash that paints instantly and mirrors the editor layout, vendor chunk split for cross-update caching, lazy Preview/Tools/Settings, `modulepreload` hints, sane cache rules (immutable hashed assets, 300 s HTML revalidation), unused TipTap extensions removed after audit, idle prefetch of lazy panels. Cloudflare edge already negotiates brotli/gzip — verified live.
 
 ### 1.2.0
 
