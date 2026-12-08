@@ -331,5 +331,6 @@
   "tools.scheduledUnavailable": "Scheduling is not available on this platform yet.",
   "tools.scheduledMedia": "Scheduled messages can’t include local files yet — send this one now instead.",
   "send.scheduleAction": "Schedule send…",
-  "send.chooseMode": "Choose send mode"
+  "send.chooseMode": "Choose send mode",
+  "bubble.more": "More"
 }

@@ -331,5 +331,6 @@
   "tools.scheduledUnavailable": "زمان‌بندی در این بستر هنوز در دسترس نیست.",
   "tools.scheduledMedia": "پیام زمان‌بندی‌شده هنوز نمی‌تواند فایل محلی داشته باشد — این یکی را اکنون بفرستید.",
   "send.scheduleAction": "زمان‌بندی ارسال…",
-  "send.chooseMode": "انتخاب حالت ارسال"
+  "send.chooseMode": "انتخاب حالت ارسال",
+  "bubble.more": "بیشتر"
 }
