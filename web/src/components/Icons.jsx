@@ -467,3 +467,24 @@ export function SaveIcon({ size = 16 }) {
     </svg>
   );
 }
+
+export const OutlineIcon = (p) => (
+  <Svg {...p}>
+    <path d="M8 6h12M8 12h12M8 18h12" />
+    <path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01" strokeWidth="2.6" />
+  </Svg>
+);
+
+export const FocusIcon = (p) => (
+  <Svg {...p}>
+    <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+    <circle cx="12" cy="12" r="2.2" />
+  </Svg>
+);
+
+export const ToolsIcon = (p) => (
+  <Svg {...p}>
+    <path d="M14.5 6.5a4 4 0 0 1 5.4-3.7L17.4 5.3l.4 2.1 2.1.4a4 4 0 0 1-5.4 3.7L7 19a2.1 2.1 0 0 1-3-3l7.5-7.5a4 4 0 0 1 3-2z" />
+    <path d="M13 11l-4.5 4.5" />
+  </Svg>
+);

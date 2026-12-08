@@ -104,18 +104,29 @@ export default function BottomBar({
             })}
           </span>
         )}
-        {usage && charCount > 0 && (
+        {usage && charCount > 0 && (usage.chars.visible || usage.blocks.visible || usage.media.visible) && (
           <span className="bb-meters" aria-label={t('meters.title')}>
-            <span className={`bb-meter${usage.blocks.over ? ' over' : ''}`} title={t('meters.blocks')}>
-              <span className="bb-meter-label">{t('meters.blocksShort')}</span>
-              <span className="bb-meter-bar"><span style={{ width: `${Math.round(usage.blocks.ratio * 100)}%` }} /></span>
-              <span>{usage.blocks.value}/{usage.blocks.max}</span>
-            </span>
-            <span className={`bb-meter${usage.media.over ? ' over' : ''}`} title={t('meters.media')}>
-              <span className="bb-meter-label">{t('meters.mediaShort')}</span>
-              <span className="bb-meter-bar"><span style={{ width: `${Math.round(usage.media.ratio * 100)}%` }} /></span>
-              <span>{usage.media.value}/{usage.media.max}</span>
-            </span>
+            {usage.chars.visible && (
+              <span className={`bb-meter${usage.chars.over ? ' over' : ''}`} title={t('meters.chars')}>
+                <span className="bb-meter-label">{t('meters.charsShort')}</span>
+                <span className="bb-meter-bar"><span style={{ width: `${Math.round(usage.chars.ratio * 100)}%` }} /></span>
+                <span>{usage.chars.value.toLocaleString()}/{usage.chars.max.toLocaleString()}</span>
+              </span>
+            )}
+            {usage.blocks.visible && (
+              <span className={`bb-meter${usage.blocks.over ? ' over' : ''}`} title={t('meters.blocks')}>
+                <span className="bb-meter-label">{t('meters.blocksShort')}</span>
+                <span className="bb-meter-bar"><span style={{ width: `${Math.round(usage.blocks.ratio * 100)}%` }} /></span>
+                <span>{usage.blocks.value}/{usage.blocks.max}</span>
+              </span>
+            )}
+            {usage.media.visible && (
+              <span className={`bb-meter${usage.media.over ? ' over' : ''}`} title={t('meters.media')}>
+                <span className="bb-meter-label">{t('meters.mediaShort')}</span>
+                <span className="bb-meter-bar"><span style={{ width: `${Math.round(usage.media.ratio * 100)}%` }} /></span>
+                <span>{usage.media.value}/{usage.media.max}</span>
+              </span>
+            )}
           </span>
         )}
       </div>

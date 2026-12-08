@@ -5,7 +5,7 @@
  * @module components/Header
  */
 
-import { PreviewIcon, RtlIcon, SaveIcon, SettingsIcon } from './Icons.jsx';
+import { FocusIcon, OutlineIcon, PreviewIcon, RtlIcon, SaveIcon, SettingsIcon, ToolsIcon } from './Icons.jsx';
 import { useI18n } from '../i18n/index.js';
 
 export default function Header({
@@ -35,13 +35,13 @@ export default function Header({
           <PreviewIcon size={17} />
         </button>
         <button type="button" className={`tl-btn${outlineOpen ? ' active' : ''}`} title={t('outline.title')} aria-label={t('outline.title')} onClick={onToggleOutline}>
-          ☰
+          <OutlineIcon size={17} />
         </button>
         <button type="button" className={`tl-btn${focusMode ? ' active' : ''}`} title={t('focus.enter')} aria-label={t('focus.enter')} onClick={onToggleFocus}>
-          ⛶
+          <FocusIcon size={17} />
         </button>
         <button type="button" className="tl-btn" title={t('tools.title')} aria-label={t('tools.title')} onClick={onOpenTools}>
-          🧰
+          <ToolsIcon size={17} />
         </button>
         <button type="button" className={`tl-btn${isRtl ? ' active' : ''}`} title={t('block.rtl')} aria-label={t('block.rtl')} onClick={onToggleRtl}>
           <RtlIcon size={17} />

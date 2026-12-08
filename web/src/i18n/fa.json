@@ -174,6 +174,8 @@
   "focus.exit": "خروج از تمرکز",
   "meters.blocks": "بلوک‌های استفاده‌شده",
   "meters.blocksShort": "بلوک",
+  "meters.chars": "نویسه‌های استفاده‌شده",
+  "meters.charsShort": "نویسه",
   "meters.media": "رسانه‌های استفاده‌شده",
   "meters.mediaShort": "رسانه",
   "meters.title": "سقف‌های مصرف",

@@ -206,3 +206,22 @@ describe('offline outbox', () => {
     clearOutbox();
   });
 });
+
+describe('limitUsage visibility threshold (meters appear at 80%)', () => {
+  it('hides every meter below 80 percent', () => {
+    const u = limitUsage({ chars: 1000, blocks: 100, media: 10 });
+    expect(u.chars.visible).toBe(false);
+    expect(u.blocks.visible).toBe(false);
+    expect(u.media.visible).toBe(false);
+  });
+  it('shows a meter exactly at 80 percent', () => {
+    expect(limitUsage({ chars: 0, blocks: 400, media: 0 }).blocks.visible).toBe(true);
+    expect(limitUsage({ chars: 0, blocks: 399, media: 0 }).blocks.visible).toBe(false);
+  });
+  it('shows the character meter with its own progress fraction', () => {
+    const u = limitUsage({ chars: 32768, blocks: 0, media: 0 });
+    expect(u.chars.visible).toBe(true);
+    expect(u.chars.ratio).toBe(1);
+    expect(u.chars.over).toBe(false);
+  });
+});
