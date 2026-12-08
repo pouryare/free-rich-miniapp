@@ -635,3 +635,14 @@ body.a11y-reduced-motion * { transition: none !important; animation: none !impor
 .focus-goal { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 10px); inset-inline-start: 12px; z-index: 61; display: inline-flex; gap: 10px; align-items: center; padding: 7px 12px; border-radius: 999px; border: 1px solid rgba(128,128,128,.4); background: rgba(0,0,0,.35); color: #fff; font-size: 12px; backdrop-filter: blur(6px); }
 .focus-exit-inline { border: 0; background: transparent; color: inherit; cursor: pointer; font-weight: 700; }
 .table-bubble { max-width: calc(100vw - 16px); flex-wrap: wrap; justify-content: center; }
+
+/* ── wave 5 Phase 2: bottom sheets on phones ── */
+.sheet-handle { display: none; }
+@media (max-width: 640px) {
+  .sheet-overlay { align-items: flex-end; padding: 0; }
+  .sheet-panel { width: 100%; max-width: 100%; max-height: calc(var(--sheet-vh, 100dvh) - 24px); border-radius: 16px 16px 0 0; border-bottom: none; padding-bottom: env(safe-area-inset-bottom, 0px); }
+  .sheet-handle { display: block; width: 40px; height: 4px; border-radius: 999px; background: var(--outline); margin: 8px auto 2px; flex-shrink: 0; }
+  .sheet-handle-zone { display: flex; flex-direction: column; }
+  .sheet-head { border-bottom: 1px solid var(--outline); }
+  body.a11y-reduced-motion .sheet-panel { transition: none !important; }
+}

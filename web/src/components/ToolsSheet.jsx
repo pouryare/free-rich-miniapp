@@ -6,8 +6,7 @@
  * Props are deliberately flat callbacks so App owns all state/endpoint logic.
  */
 import { useEffect, useRef, useState } from 'react';
-import { withinOpenGuard } from '../lib/dismiss.js';
-import { CloseIcon } from './Icons.jsx';
+import Sheet from './Sheet.jsx';
 import { useI18n } from '../i18n/index.js';
 import { buildShareUrl } from '../editor/share-link.js';
 import { editorHtmlToMarkdown } from '../editor/markdown-export.js';
@@ -82,8 +81,6 @@ export default function ToolsSheet({
   const [noteDraft, setNoteDraft] = useState('');
   const [notes, setNotes] = useState(() => listNotes(createNoteStore()));
   const [scheduleWhen, setScheduleWhen] = useState('');
-  const openedAtRef = useRef(0);
-  useEffect(() => { if (open) openedAtRef.current = Date.now(); }, [open]);
   if (!open) return null;
 
   const download = (name, content, type) => {
@@ -251,21 +248,9 @@ export default function ToolsSheet({
     refreshNotes();
   };
 
-  const onBackdropPointerDown = (event) => {
-    if (event.target !== event.currentTarget) return;
-    if (withinOpenGuard(openedAtRef.current, Date.now())) return;
-    onClose();
-  };
 
   return (
-    <div className="overlay" onPointerDown={onBackdropPointerDown}>
-      <div className="sheet">
-        <div className="sheet-head">
-          <h3>{t('tools.title')}</h3>
-          <button type="button" className="sheet-close" onClick={onClose} aria-label={t('window.close')}>
-            <CloseIcon />
-          </button>
-        </div>
+    <Sheet open={open} onClose={onClose} title={t('tools.title')}>
         <div className="sheet-body">
           <div className="sheet-section">{t('tools.files')}</div>
           <div className="tools-row">
@@ -605,7 +590,6 @@ export default function ToolsSheet({
             <p># / - / 1. / &gt; — {t('shortcut.typing')}</p>
           </div>
         </div>
-      </div>
-    </div>
+    </Sheet>
   );
 }

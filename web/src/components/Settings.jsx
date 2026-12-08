@@ -6,8 +6,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { withinOpenGuard } from '../lib/dismiss.js';
-import { CloseIcon } from './Icons.jsx';
+import Sheet from './Sheet.jsx';
 import { useI18n } from '../i18n/index.js';
 
 export default function Settings({ open, onClose, settings, onSaved, theme, onThemeChange, lang, onLangChange }) {
@@ -19,8 +18,6 @@ export default function Settings({ open, onClose, settings, onSaved, theme, onTh
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
 
-  const openedAtRef = useRef(0);
-  useEffect(() => { if (open) openedAtRef.current = Date.now(); }, [open]);
 
   // Fill the form when the panel opens, and only then.
   useEffect(() => {
@@ -45,14 +42,7 @@ export default function Settings({ open, onClose, settings, onSaved, theme, onTh
   }
 
   return (
-    <div className="overlay" onPointerDown={(event) => { if (event.target === event.currentTarget && !withinOpenGuard(openedAtRef.current, Date.now())) onClose(); }}>
-      <div className="sheet">
-        <div className="sheet-head">
-          <h3>{t('settings.title')}</h3>
-          <button type="button" className="sheet-close" onClick={onClose} aria-label={t('window.close')}>
-            <CloseIcon />
-          </button>
-        </div>
+    <Sheet open={open} onClose={onClose} title={t('settings.title')}>
 
         <div className="sheet-body">
           <label htmlFor="set-chat">{t('settings.chatId')}</label>
@@ -93,7 +83,6 @@ export default function Settings({ open, onClose, settings, onSaved, theme, onTh
             </button>
           </div>
         </div>
-      </div>
-    </div>
+    </Sheet>
   );
 }

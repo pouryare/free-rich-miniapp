@@ -9,10 +9,9 @@
  * @module components/CsvWizard
  */
 import { useEffect, useRef, useState } from 'react';
-import { CloseIcon } from './Icons.jsx';
 import { useI18n } from '../i18n/index.js';
 import { csvToWizardHtml, detectHeaderRow, parseCsvWithDelimiter } from '../editor/csv-table.js';
-import { withinOpenGuard } from '../lib/dismiss.js';
+import Sheet from './Sheet.jsx';
 
 export const CSV_PREFS_KEY = 'tfr-csv-wizard-prefs';
 
@@ -53,11 +52,6 @@ export default function CsvWizard({ open, editor, onClose, onToast }) {
 
   if (!open) return null;
 
-  const onBackdropPointerDown = (event) => {
-    if (event.target !== event.currentTarget) return;
-    if (withinOpenGuard(openedAtRef.current, Date.now())) return;
-    onClose();
-  };
 
   const update = (patch) => {
     setWizard((w) => {
@@ -109,14 +103,7 @@ export default function CsvWizard({ open, editor, onClose, onToast }) {
   };
 
   return (
-    <div className="overlay" onPointerDown={onBackdropPointerDown}>
-      <div className="sheet">
-        <div className="sheet-head">
-          <h3>{t('tools.csvWizard')}</h3>
-          <button type="button" className="sheet-close" onClick={onClose} aria-label={t('window.close')}>
-            <CloseIcon />
-          </button>
-        </div>
+    <Sheet open={open} onClose={onClose} title={t('tools.csvWizard')}>
         <div className="sheet-body">
           <div className="tools-row">
             <button type="button" className="dialog-btn" onClick={() => fileRef.current && fileRef.current.click()}>
@@ -171,7 +158,6 @@ export default function CsvWizard({ open, editor, onClose, onToast }) {
             </>
           )}
         </div>
-      </div>
-    </div>
+    </Sheet>
   );
 }
