@@ -48,11 +48,13 @@ import {
   SubscriptIcon,
   SuperscriptIcon,
   TableIcon,
+  TrashIcon,
   UnderlineIcon,
 } from '../components/Icons.jsx';
 import { sanitizeUrl } from '../lib/utils.js';
 import { UPLOAD_LIMITS, detectUploadKind, withinUploadLimit } from '../lib/uploads.js';
 import { registerUpload } from './uploads.js';
+import { cleanupSelection, moveBlock, duplicateBlock, deleteBlock, convertSelectionToList } from './extra-actions.js';
 
 /** Convenience: run a chained command on a focused editor. */
 const chain = (editor) => editor.chain().focus();
@@ -261,6 +263,30 @@ export function insertTable(editor) {
 /** Row/column controls shown in the bubble menu while the caret is in a table. */
 export const TABLE_ACTIONS = [
   {
+    id: 'toggleHeaderRow',
+    i18nKey: 'table.toggleHeader',
+    icon: TableIcon,
+    run: (editor) => chain(editor).toggleHeaderRow().run(),
+  },
+  {
+    id: 'alignLeft',
+    i18nKey: 'table.alignLeft',
+    icon: TableIcon,
+    run: (editor) => chain(editor).setCellAttribute('text-align', 'left').run(),
+  },
+  {
+    id: 'alignCenter',
+    i18nKey: 'table.alignCenter',
+    icon: TableIcon,
+    run: (editor) => chain(editor).setCellAttribute('text-align', 'center').run(),
+  },
+  {
+    id: 'alignRight',
+    i18nKey: 'table.alignRight',
+    icon: TableIcon,
+    run: (editor) => chain(editor).setCellAttribute('text-align', 'right').run(),
+  },
+  {
     id: 'addRow',
     i18nKey: 'table.addRow',
     icon: TableIcon,
@@ -452,8 +478,24 @@ export const MEDIA_ACTIONS = [
         titleKey: 'media.photoOrVideo',
         placeholder: 'https://a.jpg, https://b.mp4',
         accept: 'image/jpeg,image/png,image/webp,video/*',
+        multiple: true,
       });
       if (!picked) return;
+      if (picked.files && picked.files.length) {
+        const usable = picked.files.filter((f) => {
+          const kind = detectUploadKind(f);
+          return kind && ['photo', 'video'].includes(kind) && withinUploadLimit(kind, f.size);
+        });
+        if (usable.length === 1) {
+          insertLocalFile(editor, ctx, usable[0], ['photo', 'video']);
+        } else if (usable.length > 1) {
+          const urls = usable.map((f) => registerUpload(f, detectUploadKind(f)));
+          chain(editor).setGalleryBlock({ kind: 'slideshow', images: urls }).run();
+        } else {
+          ctx.notify('toast.uploadUnsupported', 'error');
+        }
+        return;
+      }
       if (picked.file) {
         insertLocalFile(editor, ctx, picked.file, ['photo', 'video']);
         return;
@@ -560,6 +602,7 @@ export async function insertFormula(editor, ctx) {
   const formula = await ctx.askText({
     titleKey: 'toolbar.formula',
     placeholder: 'x = \\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}',
+    formulaPad: true,
   });
   if (!formula) return;
   chain(editor).setMathBlock(formula).run();
@@ -594,7 +637,7 @@ export const EXTRA_ACTIONS = [
     i18nKey: 'formula.inline',
     icon: MathInlineIcon,
     run: async (editor, ctx) => {
-      const formula = await ctx.askText({ titleKey: 'formula.inline', placeholder: 'a^2 + b^2' });
+      const formula = await ctx.askText({ titleKey: 'formula.inline', placeholder: 'a^2 + b^2', formulaPad: true });
       if (!formula) return;
       chain(editor).insertInlineMath(formula).run();
     },
@@ -604,6 +647,17 @@ export const EXTRA_ACTIONS = [
     i18nKey: 'media.collage',
     icon: CollageIcon,
     run: async (editor, ctx) => {
+      if (ctx.askFiles) {
+        const picked = await ctx.askFiles({ accept: 'image/jpeg,image/png,image/webp', descriptionKey: 'media.collageFiles' });
+        if (picked && picked.files && picked.files.length) {
+          const urls = [];
+          for (const file of picked.files) {
+            const kind = detectUploadKind(file);
+            if (kind === 'photo' && withinUploadLimit(kind, file.size)) urls.push(registerUpload(file, kind));
+          }
+          if (urls.length) { chain(editor).setGalleryBlock({ kind: 'collage', images: urls }).run(); return; }
+        }
+      }
       const raw = await ctx.askText({
         titleKey: 'media.collage',
         placeholder: 'https://a.jpg, https://b.jpg',
@@ -622,6 +676,49 @@ export const EXTRA_ACTIONS = [
     i18nKey: 'table.insert',
     icon: TableIcon,
     run: (editor) => insertTable(editor),
+  },
+  {
+    id: 'cleanup',
+    i18nKey: 'action.cleanup',
+    icon: ClearFormatIcon,
+    run: (editor, ctx) => cleanupSelection(editor, ctx),
+  },
+  {
+    id: 'toChecklist',
+    i18nKey: 'action.toChecklist',
+    icon: ChecklistIcon,
+    run: (editor) => convertSelectionToList(editor, 'taskList'),
+  },
+  {
+    id: 'toBullets',
+    i18nKey: 'action.toBullets',
+    icon: BulletListIcon,
+    run: (editor) => convertSelectionToList(editor, 'bulletList'),
+  },
+  {
+    id: 'duplicateBlock',
+    i18nKey: 'action.duplicateBlock',
+    icon: ParagraphIcon,
+    run: (editor) => duplicateBlock(editor),
+  },
+  {
+    id: 'moveBlockUp',
+    i18nKey: 'action.moveBlockUp',
+    icon: ParagraphIcon,
+    run: (editor) => moveBlock(editor, -1),
+  },
+  {
+    id: 'moveBlockDown',
+    i18nKey: 'action.moveBlockDown',
+    icon: ParagraphIcon,
+    run: (editor) => moveBlock(editor, 1),
+  },
+  {
+    id: 'deleteBlock',
+    i18nKey: 'action.deleteBlock',
+    icon: TrashIcon,
+    danger: true,
+    run: (editor) => deleteBlock(editor),
   },
 ];
 

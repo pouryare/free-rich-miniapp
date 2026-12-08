@@ -11,7 +11,7 @@
  * @module components/BottomBar
  */
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Popover from './Popover.jsx';
 import InsertPalette from './InsertPalette.jsx';
 import { MAX_CHARS } from '../lib/constants.js';
@@ -41,11 +41,14 @@ export default function BottomBar({
   editor,
   ctx,
   charCount,
+  stats,
+  usage,
   mode,
   onModeChange,
   sending,
   onSend,
   onClear,
+  onPaletteRef,
 }) {
   const { t } = useI18n();
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -69,7 +72,11 @@ export default function BottomBar({
     [editor, ctx],
   );
 
-  const over = charCount > MAX_CHARS;
+  useEffect(() => {
+    if (onPaletteRef) onPaletteRef(() => setPaletteOpen(true));
+  }, [onPaletteRef]);
+
+  const over = usage ? !!usage.over : charCount > MAX_CHARS;
   const modeLabel = MODES.find((m) => m.id === mode);
 
   return (
@@ -95,6 +102,20 @@ export default function BottomBar({
               count: charCount.toLocaleString(),
               max: MAX_CHARS.toLocaleString(),
             })}
+          </span>
+        )}
+        {usage && charCount > 0 && (
+          <span className="bb-meters" aria-label={t('meters.title')}>
+            <span className={`bb-meter${usage.blocks.over ? ' over' : ''}`} title={t('meters.blocks')}>
+              <span className="bb-meter-label">{t('meters.blocksShort')}</span>
+              <span className="bb-meter-bar"><span style={{ width: `${Math.round(usage.blocks.ratio * 100)}%` }} /></span>
+              <span>{usage.blocks.value}/{usage.blocks.max}</span>
+            </span>
+            <span className={`bb-meter${usage.media.over ? ' over' : ''}`} title={t('meters.media')}>
+              <span className="bb-meter-label">{t('meters.mediaShort')}</span>
+              <span className="bb-meter-bar"><span style={{ width: `${Math.round(usage.media.ratio * 100)}%` }} /></span>
+              <span>{usage.media.value}/{usage.media.max}</span>
+            </span>
           </span>
         )}
       </div>

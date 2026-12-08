@@ -18,8 +18,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EditorContent } from '@tiptap/react';
 
 import BottomBar from './components/BottomBar.jsx';
+import SelectionBubble from './components/SelectionBubble.jsx';
 import { DialogProvider, useDialogs } from './components/Dialog.jsx';
 import Header from './components/Header.jsx';
+import ToolsSheet from './components/ToolsSheet.jsx';
 import Preview from './components/Preview.jsx';
 import Settings from './components/Settings.jsx';
 import { ToastProvider, useToast } from './components/Toast.jsx';
@@ -39,7 +41,12 @@ import { validateRichHtml } from '@tgcloud/lib/validate.js';
 import { MAX_UPLOAD_TOTAL_BYTES } from '@tgcloud/lib/limits.js';
 import { callEndpoint, colorScheme, onThemeChanged, setClosingConfirmation, userLanguage } from './lib/tg.js';
 import { DEFAULT_LANG, DEFAULT_THEME, SUPPORTED_LANGS } from './lib/constants.js';
+import { humanErrorKey, isRetryable } from './lib/errors.js';
+import { limitUsage } from './lib/limits-display.js';
 import { insertLink } from './editor/editor-actions.js';
+import { extractOutline } from './editor/outline.js';
+import { drainOutbox, enqueueOutbox } from './editor/outbox.js';
+import { parseShareUrl } from './editor/share-link.js';
 
 const THEME_KEY = 'tfr-theme';
 const LANG_KEY = 'tfr-lang';
@@ -63,6 +70,24 @@ function Shell({ lang, onLangChange }) {
   const [sending, setSending] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
   const [savedHtml, setSavedHtml] = useState('');
+  const [savedAt, setSavedAt] = useState(0);
+  const [outlineOpen, setOutlineOpen] = useState(false);
+  const [focusMode, setFocusMode] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [blurred, setBlurred] = useState(false);
+  const [a11y, setA11y] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('tfr-a11y') || 'null') || { fontSize: 'normal' }; }
+    catch { return { fontSize: 'normal' }; }
+  });
+  const [inboxItems, setInboxItems] = useState([]);
+  const [libraryItems, setLibraryItems] = useState([]);
+  const [historyItems, setHistoryItems] = useState([]);
+  const [showHints, setShowHints] = useState(() => !localStorage.getItem('tfr-hints-seen'));
+  const autosaveTimerRef = useRef(null);
+  const sendInFlightRef = useRef(false);
+  const retrySendRef = useRef(false);
+  const handleSendRef = useRef(null);
+  const lastPayloadRef = useRef(null);
 
   const tRef = useRef(t);
   tRef.current = t;
@@ -72,11 +97,27 @@ function Shell({ lang, onLangChange }) {
     setCharCount(text.length);
   }, []);
 
+  /* ── services handed to the action registry ── */
+
+  const notify = useCallback((key, type, params) => toast(tRef.current(key, params), type), [toast]);
+  const notifyRef = useRef(notify);
+  notifyRef.current = notify;
+
+  const ctx = useMemo(() => ({ askText, askLink, askMedia, notify }), [askText, askLink, askMedia, notify]);
+  const ctxRef = useRef(ctx);
+  ctxRef.current = ctx;
+  const paletteRef = useRef(null);
+  const openPalette = useCallback(() => {
+    if (paletteRef.current) paletteRef.current();
+  }, []);
+
   const editor = useTfrEditor({
     placeholder: () => tRef.current('editor.placeholder'),
     onUpdate: handleUpdate,
     t: (key) => tRef.current(key),
     onPasteRejected: (reason) => toast(tRef.current(`toast.tablePaste.${reason}`), 'error'),
+    ctxRef,
+    onSlash: openPalette,
   });
 
   /* ── persisted preferences ── */
@@ -128,6 +169,13 @@ function Shell({ lang, onLangChange }) {
   useEffect(() => {
     if (!editor || loadedRef.current) return;
     loadedRef.current = true;
+    const shared = parseShareUrl(typeof window !== 'undefined' ? window.location.href : '');
+    if (shared) {
+      editor.commands.setContent(shared, true);
+      setSavedHtml(editor.getHTML());
+      toast(tRef.current('toast.shareLoaded'), 'success');
+      return;
+    }
     callEndpoint('loadDraft').then((res) => {
       if (!res.ok) return;
       if (res.prefs) {
@@ -152,21 +200,73 @@ function Shell({ lang, onLangChange }) {
       const res = await callEndpoint('saveDraft', { html: clean, prefs: prefsOf(s) });
       setSavingDraft(false);
       if (!res.ok) {
-        toast(`${tRef.current('toast.draftSaveFailed')}: ${res.description || ''}`, 'error');
+        if (!silent) toast(`${tRef.current('toast.draftSaveFailed')}: ${res.description || ''}`, 'error');
         return;
       }
       setSavedHtml(editor.getHTML());
+      setSavedAt(Date.now());
       if (!silent) notifyRef.current('toast.draftSaved', 'success');
       if (removed > 0) notifyRef.current('toast.localMediaDropped', 'info');
     },
     [editor, settings, prefsOf, toast],
   );
 
-  /* ── services handed to the action registry ── */
+  // Autosave: debounce 2s after the last edit while content differs from the
+  // saved snapshot. Failures stay dirty (dot remains) and the next edit retries.
+  useEffect(() => {
+    if (!editor || loadedRef.current === false) return undefined;
+    if (html === savedHtml) return undefined;
+    if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
+    autosaveTimerRef.current = setTimeout(() => {
+      saveDraft({ silent: true });
+    }, 2000);
+    return () => {
+      if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
+    };
+  }, [html, savedHtml, editor, saveDraft]);
 
-  const notify = useCallback((key, type, params) => toast(tRef.current(key, params), type), [toast]);
-  const notifyRef = useRef(notify);
-  notifyRef.current = notify;
+  useEffect(() => {
+    document.body.classList.toggle('a11y-large', a11y.fontSize === 'large');
+    document.body.classList.toggle('a11y-xlarge', a11y.fontSize === 'xlarge');
+    document.body.classList.toggle('a11y-large-targets', !!a11y.largeTargets);
+    document.body.classList.toggle('a11y-reduced-motion', !!a11y.reducedMotion);
+  }, [a11y]);
+
+  useEffect(() => {
+    const onVis = () => { if (document.hidden) setBlurred(true); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
+
+  // Offline outbox: drain queued sends whenever connectivity returns.
+  useEffect(() => {
+    const drain = async () => {
+      const { sent } = await drainOutbox((name, input) => callEndpoint(name, input));
+      if (sent > 0) toast(tRef.current('toast.outboxSent'), 'success');
+    };
+    drain();
+    window.addEventListener('online', drain);
+    return () => window.removeEventListener('online', drain);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const loadInbox = useCallback(async () => {
+    const res = await callEndpoint('listInbox');
+    if (res.ok && Array.isArray(res.items)) setInboxItems(res.items);
+  }, []);
+
+  const loadLibraryAndHistory = useCallback(async () => {
+    const [lib, hist] = await Promise.all([callEndpoint('listLibrary', {}), callEndpoint('listHistory', {})]);
+    if (lib.ok && Array.isArray(lib.items)) setLibraryItems(lib.items);
+    if (hist.ok && Array.isArray(hist.items)) setHistoryItems(hist.items);
+  }, []);
+
+  useEffect(() => { if (toolsOpen) { loadInbox(); loadLibraryAndHistory(); } }, [toolsOpen, loadInbox, loadLibraryAndHistory]);
+
+  const dismissHints = useCallback(() => {
+    localStorage.setItem('tfr-hints-seen', '1');
+    setShowHints(false);
+  }, []);
 
   const toggleRtl = useCallback(() => {
     setIsRtl((prev) => {
@@ -175,11 +275,10 @@ function Shell({ lang, onLangChange }) {
     });
   }, [notify]);
 
-  const ctx = useMemo(() => ({ askText, askLink, askMedia, notify }), [askText, askLink, askMedia, notify]);
-
   /* ── send ── */
 
   const handleSend = useCallback(async () => {
+    if (sendInFlightRef.current) return;
     if (!html.trim()) {
       notify('toast.nothingToSend', 'error');
       return;
@@ -204,7 +303,19 @@ function Shell({ lang, onLangChange }) {
       notify('toast.draftPrivateOnly', 'error');
       return;
     }
+    // Wrong-channel sends are the most public mistake this app can make:
+    // confirm any non-private destination before anything leaves the device.
+    if (!privateTarget && chatId) {
+      const confirmed = await confirm({
+        titleKey: 'dialog.confirmTargetTitle',
+        bodyKey: 'dialog.confirmTargetBody',
+        bodyParams: { target: String(chatId) },
+        confirmKey: 'dialog.confirmTargetConfirm',
+      });
+      if (!confirmed) return;
+    }
 
+    sendInFlightRef.current = true;
     setSending(true);
     try {
       const businessId = settings.businessConnectionId || '';
@@ -255,7 +366,7 @@ function Shell({ lang, onLangChange }) {
           title: title.trim() || tRef.current('dialog.checklistTitleFallback'),
           businessConnectionId: businessId,
         });
-        if (!result.ok) toast(`${tRef.current('toast.networkError')}: ${result.description}`, 'error');
+        if (!result.ok) toast(tRef.current(humanErrorKey(result.description)), 'error');
         else if (!message.html) notify('toast.checklistSent', 'success');
       }
 
@@ -293,10 +404,46 @@ function Shell({ lang, onLangChange }) {
           isRtl,
           uploads,
         });
+        lastPayloadRef.current = { html: message.html, chatId, mode };
         if (result.ok) {
-          notify(mode === 'draft' ? 'toast.draftSent' : mode === 'edit' ? 'toast.edited' : 'toast.sent', 'success');
+          const sentToastKey = mode === 'draft' ? 'toast.draftSent' : mode === 'edit' ? 'toast.edited' : 'toast.sent';
+          // Content deliberately stays put for follow-up edits; Undo (rich
+          // sends with a server message id) deletes the just-sent message.
+          toast(tRef.current(sentToastKey), 'success', {
+            duration: 6000,
+            actionLabel: mode === 'rich' && result.message_id ? tRef.current('toast.undoSend') : tRef.current('toast.newMessage'),
+            onAction: async () => {
+              if (mode === 'rich' && result.message_id) {
+                const undone = await callEndpoint('deleteMessage', { chatId: chatId || undefined, messageId: result.message_id });
+                if (undone.ok) notify('toast.undone', 'success');
+                else toast(tRef.current(humanErrorKey(undone.description)), 'error');
+                return;
+              }
+              if (editor) {
+                editor.chain().focus().clearContent(true).run();
+                setHtml('');
+                setCharCount(0);
+              }
+            },
+          });
+          if (mode === 'edit' || mode === 'draft') {
+            toast(tRef.current(sentToastKey), 'success', {
+              duration: 6000,
+              actionLabel: tRef.current('toast.newMessage'),
+              onAction: () => {
+                if (editor) { editor.chain().focus().clearContent(true).run(); setHtml(''); setCharCount(0); }
+              },
+            });
+          }
         } else {
-          toast(`${tRef.current('toast.networkError')}: ${result.description}`, 'error');
+          const errorKey = humanErrorKey(result.description);
+          const canRetry = isRetryable(result.description);
+          if (canRetry) enqueueOutbox({ name: 'sendRich', input: { html: message.html, chatId, mode, messageId: mode === 'edit' ? settings.editId : undefined, isRtl, uploads } });
+          toast(tRef.current(errorKey), 'error', canRetry ? {
+            duration: 8000,
+            actionLabel: tRef.current('toast.retry'),
+            onAction: () => { retrySendRef.current = true; setTimeout(() => handleSendRef.current && handleSendRef.current(), 0); },
+          } : {});
         }
       } else if (message.checklist.length === 0) {
         notify('toast.nothingToSend', 'error');
@@ -304,8 +451,37 @@ function Shell({ lang, onLangChange }) {
     } catch {
       notify('toast.networkError', 'error');
     }
+    sendInFlightRef.current = false;
     setSending(false);
-  }, [settings, html, mode, isRtl, notify, toast, askText]);
+  }, [settings, html, mode, isRtl, notify, toast, askText, confirm, editor]);
+  handleSendRef.current = handleSend;
+
+  const outline = useMemo(() => extractOutline(html), [html]);
+  const stats = useMemo(() => {
+    if (!editor) return { chars: charCount, blocks: 0, media: 0 };
+    const message = serializeEditorHtml(html, { inlineChecklist: true, resolveUpload });
+    return { chars: charCount, blocks: message.blocks || 0, media: message.media || (message.uploads ? message.uploads.length : 0) };
+  }, [editor, html, charCount]);
+  const usage = useMemo(() => limitUsage(stats), [stats]);
+
+  const scrollToOutlineIndex = useCallback((index) => {
+    if (!editor) return;
+    let seen = -1;
+    let target = null;
+    editor.state.doc.descendants((node, pos) => {
+      if (target !== null) return false;
+      if (/^heading/.test(node.type.name)) {
+        seen += 1;
+        if (seen === index) target = pos + 1;
+      }
+      return target === null;
+    });
+    if (target !== null) {
+      editor.chain().focus().setTextSelection(target).run();
+      editor.commands.scrollIntoView();
+      setOutlineOpen(false);
+    }
+  }, [editor]);
 
   const handleClear = useCallback(async () => {
     if (charCount === 0 && !html.trim()) return;
@@ -349,36 +525,124 @@ function Shell({ lang, onLangChange }) {
 
   return (
     <>
-      <Header
-        previewOpen={previewOpen}
-        isRtl={isRtl}
-        dirty={dirty && charCount > 0}
-        saving={savingDraft}
-        onSaveDraft={() => saveDraft()}
-        onToggleRtl={toggleRtl}
-        onTogglePreview={() => setPreviewOpen((v) => !v)}
-        onOpenSettings={() => setSettingsOpen(true)}
-      />
+      {!focusMode && (
+        <Header
+          previewOpen={previewOpen}
+          isRtl={isRtl}
+          dirty={dirty && charCount > 0}
+          saving={savingDraft}
+          savedAt={savedAt}
+          outlineOpen={outlineOpen}
+          focusMode={focusMode}
+          onToggleOutline={() => setOutlineOpen((v) => !v)}
+          onToggleFocus={() => setFocusMode(true)}
+          onOpenTools={() => setToolsOpen(true)}
+          onSaveDraft={() => saveDraft()}
+          onToggleRtl={toggleRtl}
+          onTogglePreview={() => setPreviewOpen((v) => !v)}
+          onOpenSettings={() => setSettingsOpen(true)}
+        />
+      )}
+      {focusMode && (
+        <button type="button" className="focus-exit" onClick={() => setFocusMode(false)} aria-label={t('focus.exit')}>
+          {t('focus.exit')}
+        </button>
+      )}
 
-      <Toolbar editor={editor} ctx={ctx} />
+      {!focusMode && <Toolbar editor={editor} ctx={ctx} />}
 
-      <main className={`workspace${previewOpen ? ' with-preview' : ''}`}>
+      <main className={`workspace${previewOpen ? ' with-preview' : ''}${focusMode ? ' focus-mode' : ''}${blurred ? ' privacy-blurred' : ''}`}>
         <div className="editor-pane" dir={isRtl ? 'rtl' : 'ltr'}>
+          {showHints && charCount === 0 && (
+            <div className="hint-strip">
+              <span>{t('hints.wand')}</span>
+              <span>{t('hints.slash')}</span>
+              <span>{t('hints.modes')}</span>
+              <button type="button" onClick={dismissHints} aria-label={t('window.close')}>×</button>
+            </div>
+          )}
           <EditorContent editor={editor} />
           <TableBubble editor={editor} />
+          <SelectionBubble editor={editor} ctx={ctx} />
         </div>
-        {previewOpen && <Preview html={html} isRtl={isRtl} onClose={() => setPreviewOpen(false)} />}
+        {previewOpen && !focusMode && <Preview html={html} isRtl={isRtl} onClose={() => setPreviewOpen(false)} />}
+        {outlineOpen && (
+          <div className="outline-drawer" role="navigation" aria-label={t('outline.title')}>
+            <div className="outline-head">
+              <span>{t('outline.title')}</span>
+              <button type="button" className="outline-close" onClick={() => setOutlineOpen(false)} aria-label={t('window.close')}>×</button>
+            </div>
+            {outline.length === 0 && <div className="outline-empty">{t('outline.empty')}</div>}
+            {outline.map((item) => (
+              <button
+                key={item.index}
+                type="button"
+                className={`outline-item level-${item.level}`}
+                onClick={() => scrollToOutlineIndex(item.index)}
+              >
+                {item.text || '…'}
+              </button>
+            ))}
+            {outline.length > 0 && (
+              <button
+                type="button"
+                className="outline-toc"
+                onClick={() => {
+                  const list = outline.map((h) => `<li>${h.text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</li>`).join('');
+                  editor && editor.chain().focus().insertContent(`<ul>${list}</ul>`).run();
+                }}
+              >
+                {t('outline.insertToc')}
+              </button>
+            )}
+          </div>
+        )}
       </main>
 
-      <BottomBar
+      {!focusMode && (
+        <BottomBar
+          editor={editor}
+          ctx={ctx}
+          charCount={charCount}
+          stats={stats}
+          usage={usage}
+          mode={mode}
+          onModeChange={setMode}
+          sending={sending}
+          onSend={handleSend}
+          onClear={handleClear}
+          onPaletteRef={(fn) => { paletteRef.current = fn; }}
+        />
+      )}
+
+      <ToolsSheet
+        open={toolsOpen}
+        onClose={() => setToolsOpen(false)}
         editor={editor}
-        ctx={ctx}
-        charCount={charCount}
-        mode={mode}
-        onModeChange={setMode}
-        sending={sending}
-        onSend={handleSend}
-        onClear={handleClear}
+        html={html}
+        onImportHtml={(text) => { if (editor) { editor.commands.setContent(text, true); notify('toast.imported', 'success'); } }}
+        onToast={(msg, type) => toast(msg, type)}
+        inboxItems={inboxItems}
+        onInboxInsert={async (item) => {
+          if (editor) editor.chain().focus().insertContent(`<p>${String(item.text || item.url || '').replace(/&/g, '&amp;').replace(/</g, '&lt;')}</p>`).run();
+          await callEndpoint('deleteInboxItem', { id: item.id });
+          loadInbox();
+        }}
+        onInboxClear={async () => { await callEndpoint('clearInbox'); setInboxItems([]); }}
+        libraryItems={libraryItems}
+        onSaveLibrary={async (kind, name) => {
+          const res = await callEndpoint('saveLibraryItem', { kind, name, html });
+          if (res.ok) { toast(tRef.current('toast.librarySaved'), 'success'); loadLibraryAndHistory(); }
+          else toast(tRef.current(humanErrorKey(res.description)), 'error');
+        }}
+        onLoadLibrary={(item) => { if (editor) { editor.commands.setContent(item.html, true); setSavedHtml(editor.getHTML()); } }}
+        onLibraryRefresh={loadLibraryAndHistory}
+        historyItems={historyItems}
+        onHistoryReload={(item) => { if (editor) { editor.commands.setContent(item.html, true); setSavedHtml(editor.getHTML()); } }}
+        a11y={a11y}
+        onA11yChange={setA11y}
+        blurred={blurred}
+        onToggleBlur={() => setBlurred((v) => !v)}
       />
 
       <Settings

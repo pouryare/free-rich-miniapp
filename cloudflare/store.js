@@ -49,3 +49,66 @@ export async function getLastSentCf(env, userId, chatId) {
     .first();
   return row ? row.message_id : null;
 }
+
+
+// ── Phase 3: inbox, library (templates/named drafts), history ──────────────
+// All rows are owner-scoped by the authenticated user id; every query filters
+// on user_id so no client-supplied id can cross ownership boundaries.
+
+export async function addInboxCf(env, userId, text, url) {
+  const createdAt = Math.floor(Date.now() / 1000);
+  await env.DB.prepare(
+    'INSERT INTO inbox (user_id, text, url, created_at) VALUES (?, ?, ?, ?)',
+  ).bind(userId, text || null, url || null, createdAt).run();
+}
+
+export async function listInboxCf(env, userId) {
+  const { results } = await env.DB.prepare(
+    'SELECT id, text, url, created_at FROM inbox WHERE user_id = ? ORDER BY id DESC LIMIT 100',
+  ).bind(userId).all();
+  return results || [];
+}
+
+export async function deleteInboxItemCf(env, userId, id) {
+  await env.DB.prepare('DELETE FROM inbox WHERE user_id = ? AND id = ?').bind(userId, id).run();
+}
+
+export async function clearInboxCf(env, userId) {
+  await env.DB.prepare('DELETE FROM inbox WHERE user_id = ?').bind(userId).run();
+}
+
+export async function saveLibraryItemCf(env, userId, kind, name, html) {
+  const createdAt = Math.floor(Date.now() / 1000);
+  await env.DB.prepare(
+    `INSERT INTO library (user_id, kind, name, html, created_at) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(user_id, kind, name) DO UPDATE SET html = excluded.html`,
+  ).bind(userId, kind, name, html, createdAt).run();
+  return { ok: true };
+}
+
+export async function listLibraryCf(env, userId, kind) {
+  const sql = kind
+    ? 'SELECT id, kind, name, html, created_at FROM library WHERE user_id = ? AND kind = ? ORDER BY name'
+    : 'SELECT id, kind, name, html, created_at FROM library WHERE user_id = ? ORDER BY kind, name';
+  const stmt = env.DB.prepare(sql).bind(userId, ...(kind ? [kind] : []));
+  const { results } = await stmt.all();
+  return results || [];
+}
+
+export async function deleteLibraryItemCf(env, userId, id) {
+  await env.DB.prepare('DELETE FROM library WHERE user_id = ? AND id = ?').bind(userId, id).run();
+}
+
+export async function recordHistoryCf(env, userId, chatId, messageId, html) {
+  const createdAt = Math.floor(Date.now() / 1000);
+  await env.DB.prepare(
+    'INSERT INTO history (user_id, chat_id, message_id, html, created_at) VALUES (?, ?, ?, ?, ?)',
+  ).bind(userId, String(chatId), messageId, html, createdAt).run();
+}
+
+export async function listHistoryCf(env, userId) {
+  const { results } = await env.DB.prepare(
+    'SELECT id, chat_id, message_id, html, created_at FROM history WHERE user_id = ? ORDER BY id DESC LIMIT 50',
+  ).bind(userId).all();
+  return results || [];
+}

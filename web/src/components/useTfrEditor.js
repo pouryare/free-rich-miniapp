@@ -41,7 +41,11 @@ import {
   Spoiler,
 } from './extensions.js';
 import { EDITOR_MEDIA_SCHEMES, safeUrl } from '../lib/html-serializer.js';
-import { createTablePasteHandler } from '../editor/table-paste.js';
+import { createPasteHandlers } from '../editor/paste-handlers.js';
+import { matchTypingTrigger } from '../editor/typing-shortcuts.js';
+import { Plugin, PluginKey } from '@tiptap/pm/state';
+
+const typingKey = new PluginKey('typingShortcuts');
 
 /**
  * `Image` with the same URL filter the rest of the app uses.
@@ -75,8 +79,16 @@ const SafeImage = Image.extend({
  * }} options
  * @returns {import('@tiptap/react').Editor|null}
  */
-export default function useTfrEditor({ placeholder, onUpdate, t, onPasteRejected }) {
-  return useEditor({
+export default function useTfrEditor({ placeholder, onUpdate, t, onPasteRejected, ctxRef, onSlash }) {
+  const editorRef = { current: null };
+  const slashRef = { current: onSlash };
+  slashRef.current = onSlash;
+  const paste = createPasteHandlers({
+    getEditor: () => editorRef.current,
+    ctx: ctxRef && ctxRef.current ? ctxRef.current : { notify: () => {}, askText: async () => null, askLink: async () => null, askMedia: async () => null },
+    onPasteRejected,
+  });
+  const editor = useEditor({
     extensions: [
       StarterKit.configure({
         heading: { levels: [1, 2, 3, 4, 5, 6] },
@@ -109,17 +121,59 @@ export default function useTfrEditor({ placeholder, onUpdate, t, onPasteRejected
       MediaCaption,
       GalleryBlock.configure({ t }),
       MapBlock,
+      {
+        name: 'typingShortcuts',
+        addProseMirrorPlugins() {
+          const ed = this.editor;
+          return [
+            new Plugin({
+              key: typingKey,
+              props: {
+                handleTextInput(view, from, to, text) {
+                  // Slash at line start opens the insert palette (consumed).
+                  if (text === '/' && slashRef.current) {
+                    const before = view.state.doc.textBefore(from, 1);
+                    const $pos = view.state.doc.resolve(from);
+                    const atLineStart = $pos.parentOffset === 0;
+                    if (atLineStart || before === '\n' || before === '') {
+                      slashRef.current(ed);
+                      return true;
+                    }
+                  }
+                  const $from = view.state.doc.resolve(from);
+                  const blockStart = $from.start($from.depth);
+                  const beforeText = view.state.doc.textBetween(blockStart, from, '\n');
+                  const trigger = matchTypingTrigger(beforeText + text);
+                  if (!trigger) return false;
+                  // One transaction: drop the marker text, apply the block type.
+                  const chain2 = ed.chain().focus();
+                  chain2.deleteRange({ from: blockStart, to: from });
+                  if (trigger.action === 'heading') chain2.setHeading({ level: trigger.level });
+                  else if (trigger.action === 'bulletList') chain2.toggleBulletList();
+                  else if (trigger.action === 'orderedList') chain2.toggleOrderedList();
+                  else if (trigger.action === 'taskList') chain2.toggleTaskList();
+                  else if (trigger.action === 'blockquote') chain2.toggleBlockquote();
+                  else if (trigger.action === 'divider') chain2.setHorizontalRule();
+                  chain2.run();
+                  return true; // consumed: marker never lands in the doc
+                },
+              },
+            }),
+          ];
+        },
+      },
     ],
     content: '',
     autofocus: true,
-    onUpdate: ({ editor }) => {
-      if (onUpdate) onUpdate(editor.getHTML(), editor.getText());
+    onUpdate: ({ editor: ed }) => {
+      if (onUpdate) onUpdate(ed.getHTML(), ed.getText());
     },
     editorProps: {
       attributes: { class: 'tfr-editor' },
-      // Runs before the table plugin's own paste, so a spreadsheet pasted into
-      // a cell is spread across cells instead of repeated in each of them.
-      handlePaste: createTablePasteHandler({ onReject: onPasteRejected }),
+      handlePaste: paste.handlePaste,
+      handleDrop: paste.handleDrop,
     },
+    onCreate: ({ editor: ed }) => { editorRef.current = ed; },
   });
+  return editor;
 }

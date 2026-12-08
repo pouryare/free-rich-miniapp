@@ -12,6 +12,7 @@
  */
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { FORMULA_SNIPPETS, insertSnippetAt } from '../editor/formula-pad.js';
 import { useI18n } from '../i18n/index.js';
 
 const DialogContext = createContext(null);
@@ -59,6 +60,14 @@ export function DialogProvider({ children }) {
       new Promise((resolve) => {
         setValue('');
         setDialog({ kind: 'media', options, resolve });
+      }),
+    [],
+  );
+
+  const askFiles = useCallback(
+    (options = {}) =>
+      new Promise((resolve) => {
+        setDialog({ kind: 'files', options, resolve });
       }),
     [],
   );
@@ -123,6 +132,11 @@ export function DialogProvider({ children }) {
     if (file) finish({ file });
   };
 
+  const pickFiles = (fileList) => {
+    const files = fileList ? Array.from(fileList) : [];
+    if (files.length) finish({ files });
+  };
+
   useEffect(() => {
     if (dialog && firstFieldRef.current) firstFieldRef.current.focus();
   }, [dialog]);
@@ -141,7 +155,7 @@ export function DialogProvider({ children }) {
   }, [dialog, finish, cancelled]);
 
   return (
-    <DialogContext.Provider value={{ askText, askLink, askMedia, confirm }}>
+    <DialogContext.Provider value={{ askText, askLink, askMedia, confirm, askFiles }}>
       {children}
 
       {dialog && (
@@ -161,19 +175,44 @@ export function DialogProvider({ children }) {
             </div>
 
             {dialog.kind === 'text' && (
-              <input
-                ref={firstFieldRef}
-                className="dialog-input"
-                type="text"
-                value={value}
-                placeholder={
-                  dialog.options.placeholderKey
-                    ? t(dialog.options.placeholderKey)
-                    : dialog.options.placeholder || ''
-                }
-                onChange={(event) => setValue(event.target.value)}
-                onKeyDown={(event) => event.key === 'Enter' && accept()}
-              />
+              <>
+                <input
+                  ref={firstFieldRef}
+                  className="dialog-input"
+                  type="text"
+                  value={value}
+                  placeholder={
+                    dialog.options.placeholderKey
+                      ? t(dialog.options.placeholderKey)
+                      : dialog.options.placeholder || ''
+                  }
+                  onChange={(event) => setValue(event.target.value)}
+                  onKeyDown={(event) => event.key === 'Enter' && accept()}
+                />
+                {dialog.options.formulaPad && (
+                  <div className="formula-pad">
+                    {FORMULA_SNIPPETS.map((s) => (
+                      <button
+                        key={s.label}
+                        type="button"
+                        className="formula-chip"
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => {
+                          const input = firstFieldRef.current;
+                          const caret = input && typeof input.selectionStart === 'number' ? input.selectionStart : value.length;
+                          const out = insertSnippetAt(value, caret, s.insert);
+                          setValue(out.value);
+                          requestAnimationFrame(() => {
+                            if (input) { input.focus(); input.setSelectionRange(out.caret, out.caret); }
+                          });
+                        }}
+                      >
+                        {s.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </>
             )}
 
             {dialog.kind === 'media' && (
@@ -212,11 +251,36 @@ export function DialogProvider({ children }) {
                     ref={fileInputRef}
                     type="file"
                     hidden
+                    multiple={!!dialog.options.multiple}
                     accept={dialog.options.accept}
-                    onChange={(event) => pickFile(event.target.files && event.target.files[0])}
+                    onChange={(event) => {
+                      if (dialog.options.multiple) pickFiles(event.target.files);
+                      else pickFile(event.target.files && event.target.files[0]);
+                    }}
                   />
                 </div>
               </>
+            )}
+
+            {dialog.kind === 'files' && (
+              <div className="dialog-body">
+                <p>{dialog.options.descriptionKey ? t(dialog.options.descriptionKey) : ''}</p>
+                <button
+                  type="button"
+                  className="dialog-btn"
+                  onClick={() => fileInputRef.current && fileInputRef.current.click()}
+                >
+                  {t('media.chooseFile')}
+                </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  hidden
+                  multiple
+                  accept={dialog.options.accept}
+                  onChange={(event) => pickFiles(event.target.files)}
+                />
+              </div>
             )}
 
             {dialog.kind === 'link' && (

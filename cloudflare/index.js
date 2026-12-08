@@ -10,7 +10,8 @@
 
 import { verifyInitData } from './auth.js';
 import { botApi, botApiRich, buildRichMessageCf, BotApiError } from './botapi.js';
-import { loadDraftCf, saveDraftCf, deleteDraftCf, recordLastSentCf, getLastSentCf } from './store.js';
+import { loadDraftCf, saveDraftCf, deleteDraftCf, recordLastSentCf, getLastSentCf, addInboxCf, listInboxCf, deleteInboxItemCf, clearInboxCf, saveLibraryItemCf, listLibraryCf, deleteLibraryItemCf, recordHistoryCf, listHistoryCf } from './store.js';
+import { fetchLinkCard } from './linkcard.js';
 import { MAX_UPLOAD_TOTAL_BYTES, MAX_HTML_LENGTH, LIMITS } from '../tgcloud/lib/limits.js';
 import { validateRichHtml, validateUploads } from '../tgcloud/lib/validate.js';
 
@@ -80,7 +81,10 @@ async function handleSendRich(env, input, userId, fetchImpl) {
     }
     const result = await botApiRich(env.BOT_TOKEN, 'sendRichMessage', { chat_id: chatId, rich_message }, fetchImpl);
     const sentId = result && result.message_id !== undefined ? result.message_id : null;
-    if (sentId) await recordLastSentCf(env, userId, chatId, sentId);
+    if (sentId) {
+      await recordLastSentCf(env, userId, chatId, sentId);
+      await recordHistoryCf(env, userId, chatId, sentId, html);
+    }
     return json({ ok: true, message_id: sentId });
   } catch (e) {
     if (e instanceof BotApiError) return fail(e.description || 'Telegram rejected the message.', 400, { code: e.code });
@@ -130,6 +134,100 @@ function sanitizePrefs(input) {
   return prefs;
 }
 
+/**
+ * Undo-send: delete a message ONLY when it is the caller's own recorded last
+ * send in that chat. This mirrors the edit-last ownership rule — the record
+ * is keyed by authenticated user id, so another user's message can never be
+ * resolved (let alone deleted) through this endpoint.
+ */
+async function handleDeleteMessage(env, input, userId, fetchImpl) {
+  const messageId = Number(input.messageId);
+  if (!Number.isInteger(messageId) || messageId <= 0) return fail('Invalid message ID.', 400, { field: 'messageId' });
+  let chatId;
+  try {
+    chatId = await resolveTargetCf(env.BOT_TOKEN, input.chatId, userId, fetchImpl);
+  } catch (e) {
+    return fail(e.message, 400, { field: e.field || 'chatId' });
+  }
+  const last = await getLastSentCf(env, userId, chatId);
+  if (!last || Number(last) !== messageId) {
+    return fail('Only a message this bot just sent for you can be undone here.', 400, { field: 'messageId' });
+  }
+  try {
+    await botApi(env.BOT_TOKEN, 'deleteMessage', { chat_id: chatId, message_id: messageId }, fetchImpl);
+    return json({ ok: true });
+  } catch (e) {
+    if (e instanceof BotApiError) return fail(e.description || 'Telegram refused the delete.', 400, { code: e.code });
+    throw e;
+  }
+}
+
+/** Multi-destination send: each chat is admin-checked independently; the
+ * result reports per-destination outcomes honestly (partial ≠ pretend-all). */
+async function handleSendRichMulti(env, input, userId, fetchImpl) {
+  const html = typeof input.html === 'string' ? input.html.trim() : '';
+  const check = validateRichHtml(html);
+  if (!check.ok) return fail(check.message, 400, { field: 'html', code: check.reason });
+  const chatIds = Array.isArray(input.chatIds) ? input.chatIds.slice(0, 5) : [];
+  if (!chatIds.length) return fail('No destinations given.', 400, { field: 'chatIds' });
+  const rich_message = buildRichMessageCf(html, { isRtl: !!input.isRtl, uploads: [] });
+  const results = [];
+  for (const raw of chatIds) {
+    try {
+      const chatId = await resolveTargetCf(env.BOT_TOKEN, raw, userId, fetchImpl);
+      const result = await botApiRich(env.BOT_TOKEN, 'sendRichMessage', { chat_id: chatId, rich_message }, fetchImpl);
+      const sentId = result && result.message_id !== undefined ? result.message_id : null;
+      if (sentId) {
+        await recordLastSentCf(env, userId, chatId, sentId);
+        await recordHistoryCf(env, userId, chatId, sentId, html);
+      }
+      results.push({ chatId: String(raw), ok: true, message_id: sentId });
+    } catch (e) {
+      results.push({ chatId: String(raw), ok: false, description: e.description || e.message || 'Failed.' });
+    }
+  }
+  const allOk = results.every((r) => r.ok);
+  return json({ ok: allOk, results }, allOk ? 200 : 400);
+}
+
+async function handlePhase3(env, name, input, userId, fetchImpl) {
+  switch (name) {
+    case 'listInbox':
+      return json({ ok: true, items: await listInboxCf(env, userId) });
+    case 'deleteInboxItem':
+      await deleteInboxItemCf(env, userId, Number(input.id));
+      return json({ ok: true });
+    case 'clearInbox':
+      await clearInboxCf(env, userId);
+      return json({ ok: true });
+    case 'saveLibraryItem': {
+      const kind = String(input.kind || '');
+      const itemName = String(input.name || '').slice(0, 80);
+      const itemHtml = typeof input.html === 'string' ? input.html : '';
+      if (!['template', 'draft'].includes(kind) || !itemName) return fail('Invalid library item.', 400, { field: 'kind' });
+      if (itemHtml.length > MAX_HTML_LENGTH * 2) return fail('Item is too large.', 400, { field: 'html' });
+      return json(await saveLibraryItemCf(env, userId, kind, itemName, itemHtml));
+    }
+    case 'listLibrary':
+      return json({ ok: true, items: await listLibraryCf(env, userId, input.kind ? String(input.kind) : null) });
+    case 'deleteLibraryItem':
+      await deleteLibraryItemCf(env, userId, Number(input.id));
+      return json({ ok: true });
+    case 'listHistory':
+      return json({ ok: true, items: await listHistoryCf(env, userId) });
+    case 'deleteMessage':
+      return handleDeleteMessage(env, input, userId, fetchImpl);
+    case 'sendRichMulti':
+      return handleSendRichMulti(env, input, userId, fetchImpl);
+    case 'linkCard': {
+      const card = await fetchLinkCard(input.url, fetchImpl);
+      return card.ok ? json({ ok: true, card: card.card }) : fail(card.description, 400);
+    }
+    default:
+      return null;
+  }
+}
+
 async function handleApi(env, req, name, fetchImpl) {
   const auth = req.headers.get('Authorization') || '';
   const initData = auth.startsWith('tma ') ? auth.slice(4).trim() : (auth.includes('=') ? auth.trim() : null);
@@ -165,6 +263,17 @@ async function handleApi(env, req, name, fetchImpl) {
       return handleSendRich(env, input, userId, fetchImpl);
     case 'sendChecklist':
       return handleSendChecklist(env, input, userId, fetchImpl);
+    case 'listInbox':
+    case 'deleteInboxItem':
+    case 'clearInbox':
+    case 'saveLibraryItem':
+    case 'listLibrary':
+    case 'deleteLibraryItem':
+    case 'listHistory':
+    case 'deleteMessage':
+    case 'sendRichMulti':
+    case 'linkCard':
+      return handlePhase3(env, name, input, userId, fetchImpl);
     case 'saveDraft': {
       const html = typeof input.html === 'string' ? input.html : '';
       if (html.length > MAX_HTML_LENGTH * 2) return fail('The draft is too large.', 400, { field: 'html' });
@@ -190,6 +299,14 @@ async function handleWebhook(env, req, fetchImpl) {
   if (text === '/new') {
     await deleteDraftCf(env, message.from.id);
     await botApi(env.BOT_TOKEN, 'sendMessage', { chat_id, text: 'Draft cleared. Open the editor to start a new message.' }, fetchImpl);
+    return json({ ok: true });
+  }
+  // Collect-to-editor inbox: any other private text is filed for the sender.
+  // Forwarded messages carry `forward_origin`; plain text is collected too.
+  // Size-capped so the inbox cannot be used as free unlimited storage.
+  if (text && !text.startsWith('/')) {
+    const urlMatch = text.match(/https?:\/\/\S+/);
+    await addInboxCf(env, message.from.id, text.slice(0, 2000), urlMatch ? urlMatch[0] : null);
     return json({ ok: true });
   }
   if (text.startsWith('/start') || text === '/editor') {

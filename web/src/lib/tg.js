@@ -63,6 +63,12 @@ function mockCall(name, input) {
       return { ok: true, html: '', prefs: null };
     }
   }
+  if (name === 'listInbox' || name === 'listLibrary' || name === 'listHistory') {
+    return { ok: true, items: [] };
+  }
+  if (name === 'linkCard') {
+    return { ok: false, description: 'Open inside Telegram to fetch link cards.' };
+  }
   return { ok: false, description: 'Open this app inside Telegram to send messages.' };
 }
 
