@@ -24,6 +24,7 @@ import Header from './components/Header.jsx';
 // Heavy panels load on first use, not at boot: first paint only needs the
 // editor shell. React.lazy keeps them out of the initial app chunk.
 const ToolsSheet = lazy(() => import('./components/ToolsSheet.jsx'));
+const CsvWizard = lazy(() => import('./components/CsvWizard.jsx'));
 const Preview = lazy(() => import('./components/Preview.jsx'));
 const Settings = lazy(() => import('./components/Settings.jsx'));
 import { ToastProvider, useToast } from './components/Toast.jsx';
@@ -103,6 +104,7 @@ function Shell({ lang, onLangChange }) {
   const [outlineOpen, setOutlineOpen] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [csvOpen, setCsvOpen] = useState(false);
   const [blurred, setBlurred] = useState(false);
   const [a11y, setA11y] = useState(() => {
     try { return JSON.parse(localStorage.getItem('tfr-a11y') || 'null') || { fontSize: 'normal' }; }
@@ -806,6 +808,7 @@ function Shell({ lang, onLangChange }) {
         onSchedule={handleSchedule}
         onCancelScheduled={handleCancelScheduled}
         onScheduledRefresh={loadScheduled}
+        onOpenCsvWizard={() => setCsvOpen(true)}
         onHistoryReload={(item) => { if (editor) { editor.commands.setContent(item.html, true); setSavedHtml(editor.getHTML()); } }}
         a11y={a11y}
         onA11yChange={setA11y}
@@ -815,6 +818,15 @@ function Shell({ lang, onLangChange }) {
       </Suspense>
 
       <Suspense fallback={null}>
+      <CsvWizard
+        open={csvOpen}
+        editor={editor}
+        onClose={() => setCsvOpen(false)}
+        onToast={(msg, type) => toast(msg, type)}
+      />
+     </Suspense>
+
+     <Suspense fallback={null}>
       <Settings
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
