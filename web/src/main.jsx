@@ -13,5 +13,7 @@ import './styles/menu.css';
 import './styles/editor.css';
 import './styles/preview.css';
 
-initTelegram();
+// Render first, then tell Telegram we are ready: ready()/expand() must not
+// block the splash-to-editor handoff on slow bridge calls.
 createRoot(document.getElementById('root')).render(<App />);
+requestAnimationFrame(() => initTelegram());

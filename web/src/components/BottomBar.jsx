@@ -96,14 +96,8 @@ export default function BottomBar({
         <button type="button" className="bb-mode-btn" onClick={() => setSendMenuOpen(true)}>
           {t(modeLabel.i18nKey)}
         </button>
-        {charCount > 0 && (
-          <span className={`bb-chars${over ? ' over' : ''}`}>
-            {t('bottom.chars', {
-              count: charCount.toLocaleString(),
-              max: MAX_CHARS.toLocaleString(),
-            })}
-          </span>
-        )}
+        {/* Plain counter intentionally absent: the chars meter below shows
+            value + progress bar once usage crosses 80% (see limitUsage). */}
         {usage && charCount > 0 && (usage.chars.visible || usage.blocks.visible || usage.media.visible) && (
           <span className="bb-meters" aria-label={t('meters.title')}>
             {usage.chars.visible && (

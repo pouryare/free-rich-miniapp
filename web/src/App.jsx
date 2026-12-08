@@ -14,16 +14,18 @@
  * @module App
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react';
 import { EditorContent } from '@tiptap/react';
 
 import BottomBar from './components/BottomBar.jsx';
 import SelectionBubble from './components/SelectionBubble.jsx';
 import { DialogProvider, useDialogs } from './components/Dialog.jsx';
 import Header from './components/Header.jsx';
-import ToolsSheet from './components/ToolsSheet.jsx';
-import Preview from './components/Preview.jsx';
-import Settings from './components/Settings.jsx';
+// Heavy panels load on first use, not at boot: first paint only needs the
+// editor shell. React.lazy keeps them out of the initial app chunk.
+const ToolsSheet = lazy(() => import('./components/ToolsSheet.jsx'));
+const Preview = lazy(() => import('./components/Preview.jsx'));
+const Settings = lazy(() => import('./components/Settings.jsx'));
 import { ToastProvider, useToast } from './components/Toast.jsx';
 import TableBubble from './components/TableBubble.jsx';
 import Toolbar from './components/Toolbar.jsx';
@@ -54,6 +56,14 @@ const RTL_KEY = 'tfr-rtl';
 
 function Shell({ lang, onLangChange }) {
   const { t, dir } = useI18n();
+  // Remove the pre-React splash as soon as the app shell mounts.
+  useEffect(() => {
+    const splash = document.getElementById('splash');
+    if (splash) {
+      splash.classList.add('splash-done');
+      setTimeout(() => splash.remove(), 300);
+    }
+  }, []);
   const toast = useToast();
   const { askText, askLink, askMedia, confirm } = useDialogs();
 
@@ -565,7 +575,11 @@ function Shell({ lang, onLangChange }) {
           <TableBubble editor={editor} />
           <SelectionBubble editor={editor} ctx={ctx} />
         </div>
-        {previewOpen && !focusMode && <Preview html={html} isRtl={isRtl} onClose={() => setPreviewOpen(false)} />}
+        {previewOpen && !focusMode && (
+          <Suspense fallback={null}>
+            <Preview html={html} isRtl={isRtl} onClose={() => setPreviewOpen(false)} />
+          </Suspense>
+        )}
         {outlineOpen && (
           <div className="outline-drawer" role="navigation" aria-label={t('outline.title')}>
             <div className="outline-head">
@@ -615,6 +629,7 @@ function Shell({ lang, onLangChange }) {
         />
       )}
 
+      <Suspense fallback={null}>
       <ToolsSheet
         open={toolsOpen}
         onClose={() => setToolsOpen(false)}
@@ -644,7 +659,9 @@ function Shell({ lang, onLangChange }) {
         blurred={blurred}
         onToggleBlur={() => setBlurred((v) => !v)}
       />
+      </Suspense>
 
+      <Suspense fallback={null}>
       <Settings
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
@@ -662,6 +679,7 @@ function Shell({ lang, onLangChange }) {
         lang={lang}
         onLangChange={onLangChange}
       />
+      </Suspense>
     </>
   );
 }
