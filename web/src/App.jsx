@@ -757,6 +757,7 @@ function Shell({ lang, onLangChange }) {
           onModeChange={setMode}
           sending={sending}
           onSend={handleSend}
+          onOpenSchedule={() => setToolsOpen(true)}
           onClear={handleClear}
           onPaletteRef={(fn) => { paletteRef.current = fn; }}
         />

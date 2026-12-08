@@ -538,6 +538,9 @@
 .titlebar { padding-inline-end: 6px; }
 .tl-btn:disabled { opacity: 0.5; }
 .bb-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   border: 1px solid var(--outline);
   background: transparent;
   color: var(--text-muted);

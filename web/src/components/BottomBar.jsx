@@ -15,15 +15,17 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Popover from './Popover.jsx';
 import InsertPalette from './InsertPalette.jsx';
 import { MAX_CHARS } from '../lib/constants.js';
-import { CheckIcon, SendIcon, TrashIcon, WandIcon } from './Icons.jsx';
+import { CheckIcon, ChevronDownIcon, CloudIcon, PencilIcon, SendIcon, TrashIcon, WandIcon } from './Icons.jsx';
 import { isActionEnabled } from '../editor/editor-actions.js';
 import { useI18n } from '../i18n/index.js';
 
 const MODES = [
-  { id: 'rich', i18nKey: 'send.rich' },
-  { id: 'draft', i18nKey: 'send.draft' },
-  { id: 'edit', i18nKey: 'send.edit' },
+  { id: 'rich', i18nKey: 'send.rich', Icon: SendIcon },
+  { id: 'draft', i18nKey: 'send.draft', Icon: CloudIcon },
+  { id: 'edit', i18nKey: 'send.edit', Icon: PencilIcon },
 ];
+
+const LONG_PRESS_MS = 500;
 
 /**
  * @param {{
@@ -35,6 +37,7 @@ const MODES = [
  *   sending: boolean,
  *   onSend: () => void,
  *   onClear: () => void,
+ *   onOpenSchedule?: () => void,
  * }} props
  */
 export default function BottomBar({
@@ -48,6 +51,7 @@ export default function BottomBar({
   sending,
   onSend,
   onClear,
+  onOpenSchedule,
   onPaletteRef,
 }) {
   const { t } = useI18n();
@@ -55,6 +59,34 @@ export default function BottomBar({
   const [sendMenuOpen, setSendMenuOpen] = useState(false);
   const wandRef = useRef(null);
   const sendRef = useRef(null);
+  const longPressTimerRef = useRef(null);
+  const longPressedRef = useRef(false);
+
+  const clearLongPress = useCallback(() => {
+    if (longPressTimerRef.current) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => clearLongPress, [clearLongPress]);
+
+  const onSendPointerDown = useCallback(() => {
+    longPressedRef.current = false;
+    clearLongPress();
+    longPressTimerRef.current = setTimeout(() => {
+      longPressedRef.current = true;
+      setSendMenuOpen(true);
+    }, LONG_PRESS_MS);
+  }, [clearLongPress]);
+
+  const onSendClick = useCallback(() => {
+    if (longPressedRef.current) {
+      longPressedRef.current = false;
+      return;
+    }
+    onSend();
+  }, [onSend]);
 
   const runAction = useCallback(
     (action) => {
@@ -93,8 +125,18 @@ export default function BottomBar({
       </button>
 
       <div className="bb-spacer">
-        <button type="button" className="bb-mode-btn" onClick={() => setSendMenuOpen(true)}>
-          {t(modeLabel.i18nKey)}
+        <button
+          type="button"
+          className="bb-mode-btn"
+          aria-haspopup="menu"
+          aria-expanded={sendMenuOpen}
+          aria-label={t('send.chooseMode')}
+          title={t('send.chooseMode')}
+          onClick={() => setSendMenuOpen((v) => !v)}
+        >
+          {modeLabel.Icon && <modeLabel.Icon size={14} />}
+          <span>{t(modeLabel.i18nKey)}</span>
+          <ChevronDownIcon size={14} />
         </button>
         {/* Plain counter intentionally absent: the chars meter below shows
             value + progress bar once usage crosses 80% (see limitUsage). */}
@@ -142,7 +184,11 @@ export default function BottomBar({
         title={`${t('bottom.send')} — Ctrl+Enter`}
         aria-label={t('bottom.send')}
         disabled={sending || over}
-        onClick={onSend}
+        onClick={onSendClick}
+        onPointerDown={onSendPointerDown}
+        onPointerUp={clearLongPress}
+        onPointerLeave={clearLongPress}
+        onPointerCancel={clearLongPress}
         onContextMenu={(event) => {
           event.preventDefault();
           setSendMenuOpen(true);
@@ -189,6 +235,21 @@ export default function BottomBar({
               )}
             </button>
           ))}
+          {onOpenSchedule && (
+            <>
+              <div className="menu-sep" role="separator" />
+              <button
+                type="button"
+                className="menu-item"
+                onClick={() => {
+                  setSendMenuOpen(false);
+                  onOpenSchedule();
+                }}
+              >
+                <span className="menu-label">{t('send.scheduleAction')}</span>
+              </button>
+            </>
+          )}
         </div>
       </Popover>
     </div>
