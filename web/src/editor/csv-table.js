@@ -11,12 +11,30 @@ function esc(text) {
     .replace(/>/g, '&gt;');
 }
 
+// Pick the delimiter by counting candidates on the first non-empty line
+// outside quotes. Excel in decimal-comma locales writes `;`-separated CSV.
+function sniffDelimiter(input) {
+  const firstLine = input.split('\n').find((l) => l.trim() !== '') || '';
+  const counts = { ',': 0, ';': 0, '\t': 0 };
+  let inQuotes = false;
+  for (let i = 0; i < firstLine.length; i += 1) {
+    const ch = firstLine[i];
+    if (ch === '"') inQuotes = !inQuotes;
+    else if (!inQuotes && counts[ch] !== undefined) counts[ch] += 1;
+  }
+  let best = ',';
+  for (const d of [';', '\t']) if (counts[d] > counts[best]) best = d;
+  return best;
+}
+
 export function parseCsv(text) {
   const rows = [];
   let row = [];
   let field = '';
   let inQuotes = false;
-  const input = String(text || '').replace(/\r\n?/g, '\n');
+  const cleaned = String(text || '').replace(/^\ufeff/, '').replace(/\r\n?/g, '\n');
+  const delimiter = sniffDelimiter(cleaned);
+  const input = cleaned;
   for (let i = 0; i < input.length; i += 1) {
     const ch = input[i];
     if (inQuotes) {
@@ -26,7 +44,7 @@ export function parseCsv(text) {
       } else field += ch;
     } else if (ch === '"') {
       inQuotes = true;
-    } else if (ch === ',') {
+    } else if (ch === delimiter) {
       row.push(field); field = '';
     } else if (ch === '\n') {
       row.push(field); field = '';

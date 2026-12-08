@@ -66,15 +66,22 @@ export default function ToolsSheet({
 
   const importFile = async (file, mode) => {
     if (!file) return;
-    const text = await file.text();
-    if (mode === 'csv') {
-      const table = csvToTableHtml(text);
-      if (!table) { onToast(t('tools.csvEmpty'), 'error'); return; }
-      editor && editor.chain().focus().insertContent(table).run();
-      onToast(t('tools.csvImported'), 'success');
-      return;
+    try {
+      const text = await file.text();
+      if (mode === 'csv') {
+        const table = csvToTableHtml(text);
+        if (!table) { onToast(t('tools.csvEmpty'), 'error'); return; }
+        if (!editor) { onToast(t('tools.csvEmpty'), 'error'); return; }
+        editor.chain().focus().insertContent(table).run();
+        onToast(t('tools.csvImported'), 'success');
+        onClose();
+        return;
+      }
+      onImportHtml(text);
+      onClose();
+    } catch {
+      onToast(t('tools.csvEmpty'), 'error');
     }
-    onImportHtml(text);
   };
 
   const savePrefs = (next) => {

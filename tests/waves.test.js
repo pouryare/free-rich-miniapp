@@ -187,6 +187,22 @@ describe('parseCsv handles quotes and tabs', () => {
   });
 });
 
+describe('parseCsv delimiter sniffing and BOM', () => {
+  it('detects semicolon-delimited files (Excel locales)', () => {
+    expect(parseCsv('name;age\nAli;30')[0]).toEqual(['name', 'age']);
+    expect(parseCsv('name;age\nAli;30')[1]).toEqual(['Ali', '30']);
+  });
+  it('detects tab-delimited files', () => {
+    expect(parseCsv('name\tage\nAli\t30')[1]).toEqual(['Ali', '30']);
+  });
+  it('strips a UTF-8 BOM from the first header cell', () => {
+    expect(parseCsv('\ufeffname,age\nAli,30')[0]).toEqual(['name', 'age']);
+  });
+  it('csvToTableHtml builds multi-column tables for semicolon input', () => {
+    expect(csvToTableHtml('a;b\n1;2')).toContain('<th>a</th><th>b</th>');
+  });
+});
+
 import { enqueueOutbox, loadOutbox, drainOutbox, clearOutbox } from '../web/src/editor/outbox.js';
 
 describe('offline outbox', () => {
