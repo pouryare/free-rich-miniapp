@@ -5,7 +5,8 @@
  *
  * Props are deliberately flat callbacks so App owns all state/endpoint logic.
  */
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { withinOpenGuard } from '../lib/dismiss.js';
 import { CloseIcon } from './Icons.jsx';
 import { useI18n } from '../i18n/index.js';
 import { csvToWizardHtml, detectHeaderRow, parseCsvWithDelimiter } from '../editor/csv-table.js';
@@ -83,6 +84,8 @@ export default function ToolsSheet({
   const [noteDraft, setNoteDraft] = useState('');
   const [notes, setNotes] = useState(() => listNotes(createNoteStore()));
   const [scheduleWhen, setScheduleWhen] = useState('');
+  const openedAtRef = useRef(0);
+  useEffect(() => { if (open) openedAtRef.current = Date.now(); }, [open]);
   if (!open) return null;
 
   const download = (name, content, type) => {
@@ -290,8 +293,14 @@ export default function ToolsSheet({
     refreshNotes();
   };
 
+  const onBackdropPointerDown = (event) => {
+    if (event.target !== event.currentTarget) return;
+    if (withinOpenGuard(openedAtRef.current, Date.now())) return;
+    onClose();
+  };
+
   return (
-    <div className="overlay" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+    <div className="overlay" onPointerDown={onBackdropPointerDown}>
       <div className="sheet">
         <div className="sheet-head">
           <h3>{t('tools.title')}</h3>

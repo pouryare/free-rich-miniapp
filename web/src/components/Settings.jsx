@@ -6,6 +6,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
+import { withinOpenGuard } from '../lib/dismiss.js';
 import { CloseIcon } from './Icons.jsx';
 import { useI18n } from '../i18n/index.js';
 
@@ -17,6 +18,9 @@ export default function Settings({ open, onClose, settings, onSaved, theme, onTh
 
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
+
+  const openedAtRef = useRef(0);
+  useEffect(() => { if (open) openedAtRef.current = Date.now(); }, [open]);
 
   // Fill the form when the panel opens, and only then.
   useEffect(() => {
@@ -41,7 +45,7 @@ export default function Settings({ open, onClose, settings, onSaved, theme, onTh
   }
 
   return (
-    <div className="overlay" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+    <div className="overlay" onPointerDown={(event) => { if (event.target === event.currentTarget && !withinOpenGuard(openedAtRef.current, Date.now())) onClose(); }}>
       <div className="sheet">
         <div className="sheet-head">
           <h3>{t('settings.title')}</h3>

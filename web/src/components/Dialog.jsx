@@ -13,6 +13,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { FORMULA_SNIPPETS, insertSnippetAt } from '../editor/formula-pad.js';
+import { withinOpenGuard } from '../lib/dismiss.js';
 import { useI18n } from '../i18n/index.js';
 
 const DialogContext = createContext(null);
@@ -45,6 +46,8 @@ export function DialogProvider({ children }) {
   const [dragOver, setDragOver] = useState(false);
   const firstFieldRef = useRef(null);
   const fileInputRef = useRef(null);
+  const openedAtRef = useRef(0);
+  useEffect(() => { if (dialog) openedAtRef.current = Date.now(); }, [dialog]);
 
   const askText = useCallback(
     (options = {}) =>
@@ -161,8 +164,8 @@ export function DialogProvider({ children }) {
       {dialog && (
         <div
           className="overlay"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) finish(cancelled);
+          onPointerDown={(event) => {
+            if (event.target === event.currentTarget && !withinOpenGuard(openedAtRef.current, Date.now())) finish(cancelled);
           }}
         >
           <div className={`dialog${dialog.kind === 'confirm' ? ' dialog-confirm' : ''}`}>
