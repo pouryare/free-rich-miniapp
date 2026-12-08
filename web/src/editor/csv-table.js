@@ -62,11 +62,16 @@ export function parseCsv(text) {
  * @returns {string} table HTML or '' for empty input
  */
 export function csvToTableHtml(text) {
-  const rows = parseCsv(text);
+  let rows = parseCsv(text);
+  // Spreadsheet exports often open with blank/title rows; the first row with
+  // any content becomes the header row.
+  while (rows.length > 1 && rows[0].every((c) => String(c || '').trim() === '')) rows.shift();
   if (!rows.length) return '';
   const width = Math.max(...rows.map((r) => r.length));
   if (width === 0) return '';
-  const cell = (value, tag) => `<${tag}>${esc(value || '')}</${tag}>`;
+  // tableHeader/tableCell require block content, so every cell carries a <p>;
+  // a bare <th></th> throws "Invalid content for node tableHeader" on insert.
+  const cell = (value, tag) => `<${tag}><p>${esc(value || '')}</p></${tag}>`;
   const body = rows.map((r, ri) => {
     const tag = ri === 0 ? 'th' : 'td';
     const cells = Array.from({ length: width }, (_, ci) => cell(r[ci] || '', tag)).join('');

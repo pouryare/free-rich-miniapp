@@ -199,7 +199,17 @@ describe('parseCsv delimiter sniffing and BOM', () => {
     expect(parseCsv('\ufeffname,age\nAli,30')[0]).toEqual(['name', 'age']);
   });
   it('csvToTableHtml builds multi-column tables for semicolon input', () => {
-    expect(csvToTableHtml('a;b\n1;2')).toContain('<th>a</th><th>b</th>');
+    expect(csvToTableHtml('a;b\n1;2')).toContain('<th><p>a</p></th><th><p>b</p></th>');
+  });
+  it('wraps empty cells in a paragraph (tableHeader needs block content)', () => {
+    const html = csvToTableHtml('a,\n,2');
+    expect(html).toContain('<th><p></p></th>');
+    expect(html).toContain('<td><p></p></td>');
+  });
+  it('drops leading fully-empty rows but keeps later data rows', () => {
+    const html = csvToTableHtml(',,\nname,age\nAli,30\n,\nSara,25');
+    expect(html).toContain('<th><p>name</p></th>');
+    expect(html).not.toContain('<th><p></p></th><th><p></p></th><th><p></p></th>');
   });
 });
 
