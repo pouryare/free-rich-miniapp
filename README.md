@@ -6,8 +6,8 @@ Editing and serialization happen entirely inside the WebView. Only the finished 
 
 > **Fork note.** This is a Mini App port of the desktop Electron app, maintained by [pouryare](https://github.com/pouryare). Version **1.0.0** is the first published release.
 
-![version](https://img.shields.io/badge/version-1.2.1-blue)
-![tests](https://img.shields.io/badge/tests-251%20passing-brightgreen)
+![version](https://img.shields.io/badge/version-1.3.0-blue)
+![tests](https://img.shields.io/badge/tests-285%20passing-brightgreen)
 ![bundle](https://img.shields.io/badge/bundle-244%20kB%20gzip-green)
 
 ---
@@ -208,6 +208,19 @@ npm run test:cf   # Cloudflare Worker: initData auth, /api/* contract, D1 round-
 | Large upload rejected | `MAX_UPLOAD_TOTAL_BYTES` reached | Lower the file size or send an `https` link instead (see Notes). |
 
 ## Changelog
+
+### 1.3.0
+
+- **Wave 4 release** (via `/pourya` audit: `docs/superpowers/specs/2026-12-08-wave4-blueprint.md`):
+  - **CSV import wizard** — delimiter sniff (`,` / `;` / tab), header-row detection, title rows become paragraphs above the table, optional empty-column drop and Persian/Arabic digit normalization. Fixes imports of real-world exports (blank leading rows, quoted thousand-separated amounts) that previously failed.
+  - **Table math** — Σ totals per column with coverage guard (refuses below 80% numeric coverage), numeric-aware sort asc/desc, exact-duplicate row removal.
+  - **Health check before send** — unresolved `{{placeholders}}` block the send; warnings (uncaptioned media, local uploads in draft/edit mode, >200-row tables) confirm once. Duplicate-send guard warns on identical (content + destination) within 10 minutes.
+  - **Productivity** — find & replace, auto-snapshot before Clear (10 kept, device-local), writing goal with word count + timer in focus mode, Markdown export, copy-as-rich (HTML + plain text), link-card insert.
+  - **Destination presets & `{{placeholders}}`** — named chat/mode/RTL presets and placeholder values, both stored on-device.
+  - **Library organization** — local folders, tags and search over templates/snippets/history; margin notes anchored to text excerpts (never travel inside sent messages).
+  - **Scheduled sends (Cloudflare only)** — queue a rich message for a future time; server cron claims due items atomically and sends them; timeouts after dispatch are marked `unknown` and never auto-resent. tgcloud has no cron surface today, so scheduling shows an honest "unavailable" state there (see `docs/superpowers/specs/2026-12-08-wave4-phasec-spikes.md`).
+  - **Media reuse** — identical files are matched by SHA-256 and re-sent as the stored Telegram `file_id` instead of re-uploading bytes; capture is defensive (server re-derives the hash; sends never fail because of capture).
+- Deploy notes: Cloudflare needs `npm run db:cf:migrate` (migration `0005_wave4.sql`: `scheduled_sends`, `media_files`); tgcloud needs `npx tgcloud migrate --yes` (new `media_files` table) — scheduling stays Cloudflare-only.
 
 ### 1.2.1
 
