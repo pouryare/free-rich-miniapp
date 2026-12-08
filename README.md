@@ -6,9 +6,9 @@ Editing and serialization happen entirely inside the WebView. Only the finished 
 
 > **Fork note.** This is a Mini App port of the desktop Electron app, maintained by [pouryare](https://github.com/pouryare). Version **1.0.0** is the first published release.
 
-![version](https://img.shields.io/badge/version-1.0.0-blue)
-![tests](https://img.shields.io/badge/tests-197%20passing-brightgreen)
-![bundle](https://img.shields.io/badge/bundle-241%20kB%20gzip-green)
+![version](https://img.shields.io/badge/version-1.1.0-blue)
+![tests](https://img.shields.io/badge/tests-205%20passing-brightgreen)
+![bundle](https://img.shields.io/badge/bundle-236%20kB%20gzip-green)
 
 ---
 
@@ -206,6 +206,18 @@ npm run test:cf   # Cloudflare Worker: initData auth, /api/* contract, D1 round-
 | `wrangler deploy` errors on unknown `database_id` | Placeholder kept | Step 2: `wrangler d1 create`, paste the printed id. |
 | Webhook never fires | URL or secret mismatch | `setWebhook` URL must be `https://<worker>/webhook`. If `WEBHOOK_SECRET` is set, the header `x-telegram-bot-api-secret-token` must match — re-run `setWebhook` with `secret_token=`. |
 | Large upload rejected | `MAX_UPLOAD_TOTAL_BYTES` reached | Lower the file size or send an `https` link instead (see Notes). |
+
+## Changelog
+
+### 1.1.0
+
+- **Cloudflare Workers deployment** alongside Telegram Serverless (tgcloud): Worker + D1 in `cloudflare/`, `wrangler.jsonc` template (secrets live in `wrangler secret` / git-ignored `wrangler.local.jsonc`), host-based transport so one codebase serves both platforms.
+- **Edit-last-message**: with no Message ID set, edit mode now asks to edit your own last bot-sent message in that chat (server-resolved `last_sent` record keyed by authenticated user ID — owner-only by construction).
+- Distinct auth rejection reasons on the Worker (bad_hash / expired / missing_initdata / no_bot_token) for diagnosable failures.
+
+### 1.0.0
+
+- First published release: TelegramFreeRich editor as a Mini App on Telegram Serverless (tgcloud).
 
 ## License
 
