@@ -334,6 +334,15 @@ function Shell({ lang, onLangChange }) {
 
   useEffect(() => { if (toolsOpen) { loadInbox(); loadLibraryAndHistory(); loadScheduled(); } }, [toolsOpen, loadInbox, loadLibraryAndHistory, loadScheduled]);
 
+  const applyPreset = useCallback((preset) => {
+    setSettings((prev) => ({ ...prev, chatId: preset.chatId || '', businessConnectionId: preset.businessConnectionId || '' }));
+    if (preset.mode) setMode(preset.mode);
+    const nextRtl = !!preset.rtl;
+    setIsRtl(nextRtl);
+    try { localStorage.setItem(RTL_KEY, nextRtl ? '1' : '0'); } catch {}
+    notify('toast.settingsSaved', 'success');
+  }, [notify]);
+
   const dismissHints = useCallback(() => {
     localStorage.setItem('tfr-hints-seen', '1');
     setShowHints(false);
@@ -760,6 +769,7 @@ function Shell({ lang, onLangChange }) {
           sending={sending}
           onSend={handleSend}
           onOpenSchedule={() => setToolsOpen(true)}
+          onApplyPreset={applyPreset}
           onClear={handleClear}
           onPaletteRef={(fn) => { paletteRef.current = fn; }}
         />
@@ -788,14 +798,7 @@ function Shell({ lang, onLangChange }) {
         }}
         onLoadLibrary={(item) => { if (editor) { editor.commands.setContent(item.html, true); setSavedHtml(editor.getHTML()); } }}
         destination={{ chatId: settings.chatId, mode, rtl: isRtl, businessConnectionId: settings.businessConnectionId }}
-        onApplyPreset={(preset) => {
-          setSettings((prev) => ({ ...prev, chatId: preset.chatId || '', businessConnectionId: preset.businessConnectionId || '' }));
-          if (preset.mode) setMode(preset.mode);
-          const nextRtl = !!preset.rtl;
-          setIsRtl(nextRtl);
-          try { localStorage.setItem(RTL_KEY, nextRtl ? '1' : '0'); } catch {}
-          notify('toast.settingsSaved', 'success');
-        }}
+        onApplyPreset={applyPreset}
         onDeleteLibraryItem={async (item) => {
           const res = await callEndpoint('deleteLibraryItem', { id: item.id });
           if (res.ok) loadLibraryAndHistory();

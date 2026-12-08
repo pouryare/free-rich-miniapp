@@ -13,10 +13,12 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Popover from './Popover.jsx';
+import Sheet from './Sheet.jsx';
 import InsertPalette from './InsertPalette.jsx';
 import { MAX_CHARS } from '../lib/constants.js';
 import { CheckIcon, ChevronDownIcon, CloudIcon, PencilIcon, SendIcon, TrashIcon, WandIcon } from './Icons.jsx';
 import { isActionEnabled } from '../editor/editor-actions.js';
+import { createPresetStore, listPresets } from '../editor/presets.js';
 import { useI18n } from '../i18n/index.js';
 
 const MODES = [
@@ -38,6 +40,7 @@ const LONG_PRESS_MS = 500;
  *   onSend: () => void,
  *   onClear: () => void,
  *   onOpenSchedule?: () => void,
+ *   onApplyPreset?: (preset: object) => void,
  * }} props
  */
 export default function BottomBar({
@@ -52,11 +55,17 @@ export default function BottomBar({
   onSend,
   onClear,
   onOpenSchedule,
+  onApplyPreset,
   onPaletteRef,
 }) {
   const { t } = useI18n();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [sendMenuOpen, setSendMenuOpen] = useState(false);
+  const [sendMenuAsSheet, setSendMenuAsSheet] = useState(false);
+  const openSendMenu = useCallback(() => {
+    setSendMenuAsSheet(typeof window !== 'undefined' && window.innerWidth <= 640);
+    setSendMenuOpen(true);
+  }, []);
   const wandRef = useRef(null);
   const sendRef = useRef(null);
   const longPressTimerRef = useRef(null);
@@ -76,6 +85,7 @@ export default function BottomBar({
     clearLongPress();
     longPressTimerRef.current = setTimeout(() => {
       longPressedRef.current = true;
+      setSendMenuAsSheet(typeof window !== 'undefined' && window.innerWidth <= 640);
       setSendMenuOpen(true);
     }, LONG_PRESS_MS);
   }, [clearLongPress]);
@@ -111,6 +121,66 @@ export default function BottomBar({
   const over = usage ? !!usage.over : charCount > MAX_CHARS;
   const modeLabel = MODES.find((m) => m.id === mode);
 
+  const presets = onApplyPreset ? listPresets(createPresetStore()) : [];
+
+  const sendMenuContent = (
+    <div className="menu-list">
+      <div className="menu-title">{t('send.menuTitle')}</div>
+      {MODES.map((item) => (
+        <button
+          key={item.id}
+          type="button"
+          className={`menu-item${item.id === mode ? ' active' : ''}`}
+          onClick={() => {
+            onModeChange(item.id);
+            setSendMenuOpen(false);
+          }}
+        >
+          <span className="menu-label">{t(item.i18nKey)}</span>
+          {item.id === mode && (
+            <span className="menu-check">
+              <CheckIcon size={15} />
+            </span>
+          )}
+        </button>
+      ))}
+      {onOpenSchedule && (
+        <>
+          <div className="menu-sep" role="separator" />
+          <button
+            type="button"
+            className="menu-item"
+            onClick={() => {
+              setSendMenuOpen(false);
+              onOpenSchedule();
+            }}
+          >
+            <span className="menu-label">{t('send.scheduleAction')}</span>
+          </button>
+        </>
+      )}
+      {presets.length > 0 && (
+        <>
+          <div className="menu-sep" role="separator" />
+          <div className="menu-title">{t('tools.presets')}</div>
+          {presets.map((preset) => (
+            <button
+              key={preset.name}
+              type="button"
+              className="menu-item"
+              onClick={() => {
+                setSendMenuOpen(false);
+                onApplyPreset(preset);
+              }}
+            >
+              <span className="menu-label">{preset.name}{preset.chatId ? `: ${preset.chatId}` : ''}</span>
+            </button>
+          ))}
+        </>
+      )}
+    </div>
+  );
+
   return (
     <div className="bottombar">
       <button
@@ -132,7 +202,7 @@ export default function BottomBar({
           aria-expanded={sendMenuOpen}
           aria-label={t('send.chooseMode')}
           title={t('send.chooseMode')}
-          onClick={() => setSendMenuOpen((v) => !v)}
+          onClick={() => (sendMenuOpen ? setSendMenuOpen(false) : openSendMenu())}
         >
           {modeLabel.Icon && <modeLabel.Icon size={14} />}
           <span>{t(modeLabel.i18nKey)}</span>
@@ -191,7 +261,7 @@ export default function BottomBar({
         onPointerCancel={clearLongPress}
         onContextMenu={(event) => {
           event.preventDefault();
-          setSendMenuOpen(true);
+          openSendMenu();
         }}
       >
         <SendIcon size={21} />
@@ -208,50 +278,21 @@ export default function BottomBar({
         <InsertPalette editor={editor} onRun={runAction} />
       </Popover>
 
-      <Popover
-        open={sendMenuOpen}
-        anchorEl={sendRef.current}
-        align="end"
-        placement="top"
-        onClose={() => setSendMenuOpen(false)}
-      >
-        <div className="menu-list">
-          <div className="menu-title">{t('send.menuTitle')}</div>
-          {MODES.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={`menu-item${item.id === mode ? ' active' : ''}`}
-              onClick={() => {
-                onModeChange(item.id);
-                setSendMenuOpen(false);
-              }}
-            >
-              <span className="menu-label">{t(item.i18nKey)}</span>
-              {item.id === mode && (
-                <span className="menu-check">
-                  <CheckIcon size={15} />
-                </span>
-              )}
-            </button>
-          ))}
-          {onOpenSchedule && (
-            <>
-              <div className="menu-sep" role="separator" />
-              <button
-                type="button"
-                className="menu-item"
-                onClick={() => {
-                  setSendMenuOpen(false);
-                  onOpenSchedule();
-                }}
-              >
-                <span className="menu-label">{t('send.scheduleAction')}</span>
-              </button>
-            </>
-          )}
-        </div>
-      </Popover>
+      {sendMenuAsSheet ? (
+        <Sheet open={sendMenuOpen} onClose={() => setSendMenuOpen(false)} title={t('send.menuTitle')}>
+          <div className="sheet-body">{sendMenuContent}</div>
+        </Sheet>
+      ) : (
+        <Popover
+          open={sendMenuOpen}
+          anchorEl={sendRef.current}
+          align="end"
+          placement="top"
+          onClose={() => setSendMenuOpen(false)}
+        >
+          {sendMenuContent}
+        </Popover>
+      )}
     </div>
   );
 }
