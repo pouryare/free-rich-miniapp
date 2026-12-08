@@ -5,7 +5,9 @@
 .editor-pane .ProseMirror,
 .tfr-editor {
   min-height: 100%;
+  /* inline-start lane reserved for the block edge-tab (ContextDock) */
   padding: 14px 20px 28px;
+  padding-inline-start: 44px;
   outline: none;
   font-size: 15px;
   line-height: 1.62;

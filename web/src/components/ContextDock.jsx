@@ -8,12 +8,12 @@
  * link ops inside a link. Everything runs through the shared action registry
  * (editor-actions.js) — this component only picks *which* actions show.
  *
- * Extras: a pinned row (manual pins, max 6, localStorage), a block gutter
- * handle that opens the same popover anchored to the active block, one-time
- * hints per state, and the `a11y.dockEnabled` kill switch (disabled prop).
- * Marks and block conversions stay open so several can be applied in a row;
- * inserts/actions close the popover. Buttons preventDefault on mousedown so
- * the live selection survives.
+ * Extras: a pinned row (long-press a chip to pin/unpin, max 6, localStorage),
+ * an edge-tab gutter handle that opens the same popover anchored to the
+ * active block, one-time hints per state, and the `a11y.dockEnabled` kill
+ * switch (disabled prop). Marks and block conversions stay open so several
+ * can be applied in a row; inserts/actions close the popover. Buttons
+ * preventDefault on mousedown so the live selection survives.
  *
  * @module components/ContextDock
  */
@@ -91,6 +91,9 @@ export default function ContextDock({ editor, ctx, onOpenCsvWizard, disabled = f
   const [gutterOpen, setGutterOpen] = useState(false);
   const [pins, setPins] = useState(loadPins);
   const [hintState, setHintState] = useState(null);
+  const [pinHint, setPinHint] = useState(() => {
+    try { return !localStorage.getItem('tfr-hint-dock-pin'); } catch { return false; }
+  });
   const [gutterPos, setGutterPos] = useState(null);
   const [btnEl, setBtnEl] = useState(null);
   const [gutterEl, setGutterEl] = useState(null);
@@ -104,7 +107,7 @@ export default function ContextDock({ editor, ctx, onOpenCsvWizard, disabled = f
       const next = detectContext(editor);
       setState((prev) => (prev === next ? prev : next));
       if (onStateChange) onStateChange(next);
-      // Gutter handle follows the caret line (block state only).
+      // Edge-tab gutter handle follows the caret line (block state only).
       if (next === 'block') {
         try {
           const coords = editor.view.coordsAtPos(editor.state.selection.from, { side: -1 });
@@ -119,9 +122,15 @@ export default function ContextDock({ editor, ctx, onOpenCsvWizard, disabled = f
     update();
     editor.on('selectionUpdate', update);
     editor.on('transaction', update);
+    // The editor pane scrolls independently — keep the tab on its line.
+    const scrollEl = editor.view.dom.closest('.editor-pane') || editor.view.dom;
+    scrollEl.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
     return () => {
       editor.off('selectionUpdate', update);
       editor.off('transaction', update);
+      scrollEl.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
     };
   }, [editor, onStateChange]);
 
@@ -141,10 +150,9 @@ export default function ContextDock({ editor, ctx, onOpenCsvWizard, disabled = f
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
 
-  // Collapse the top toolbar while a dock popover is open (plan task 3.3);
-  // also hide the selection bubble while the dock owns selection/table —
-  // TipTap only re-evaluates shouldShow on transactions, so the stale tippy
-  // would linger until the next selection change otherwise.
+  // Collapse the top toolbar while a dock popover is open; also hide the
+  // selection bubble while the dock owns selection/table — TipTap only
+  // re-evaluates shouldShow on transactions, so a stale tippy would linger.
   useEffect(() => {
     const owns = state === 'selection' || state === 'table';
     document.body.classList.toggle('dock-popover-open', open || gutterOpen);
@@ -155,9 +163,11 @@ export default function ContextDock({ editor, ctx, onOpenCsvWizard, disabled = f
   if (!editor || disabled) return null;
 
   const showHint = hintState === state;
-  const Icon = STATE_ICON[state] || WandIcon;
 
-  const togglePin = (id) => {
+  const togglePin = (action) => {
+    const id = typeof action === 'string' ? action : action.id;
+    setPinHint(false);
+    try { localStorage.setItem('tfr-hint-dock-pin', '1'); } catch {}
     setPins((prev) => {
       const next = prev.includes(id) ? prev.filter((p) => p !== id) : [...prev, id].slice(-MAX_PINS);
       try { localStorage.setItem(PINNED_KEY, JSON.stringify(next)); } catch {}
@@ -166,6 +176,7 @@ export default function ContextDock({ editor, ctx, onOpenCsvWizard, disabled = f
   };
 
   const runAndClose = () => setOpen(false);
+  const Icon = STATE_ICON[state] || WandIcon;
 
   // ── per-state action lists, straight from the shared registry ──
   const insertTable = EXTRA_ACTIONS.find((a) => a.id === 'insertTable');
@@ -203,20 +214,15 @@ export default function ContextDock({ editor, ctx, onOpenCsvWizard, disabled = f
       {actions
         .filter((a) => a && isActionEnabled(a, editor))
         .map((a) => (
-          <span key={`${keyPrefix}-${a.id}`} className="dock-chip-wrap">
-            <ActionChip action={a} editor={editor} ctx={ctx} onAction={extra.onAction} />
-            <button
-              type="button"
-              className={`dock-pin${pins.includes(a.id) ? ' pinned' : ''}`}
-              title={t('dock.pin')}
-              aria-label={t('dock.pin')}
-              aria-pressed={pins.includes(a.id)}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => togglePin(a.id)}
-            >
-              📌
-            </button>
-          </span>
+          <ActionChip
+            key={`${keyPrefix}-${a.id}`}
+            action={a}
+            editor={editor}
+            ctx={ctx}
+            onAction={extra.onAction}
+            onLongPress={togglePin}
+            pinned={pins.includes(a.id)}
+          />
         ))}
     </div>
   );
@@ -224,6 +230,7 @@ export default function ContextDock({ editor, ctx, onOpenCsvWizard, disabled = f
   const popoverBody = (
     <>
       <div className="dock-head">{t(`dock.${state}`)}</div>
+      {pinHint && <div className="dock-pin-hint">{t('dock.pinHint')}</div>}
       {pinnedActions.length > 0 && (
         <>
           <div className="dock-section">{t('dock.pinned')}</div>
@@ -232,7 +239,7 @@ export default function ContextDock({ editor, ctx, onOpenCsvWizard, disabled = f
       )}
       {state === 'selection' && (
         <div className="sb-row">
-          <MarkChips editor={editor} ctx={ctx} />
+          <MarkChips editor={editor} ctx={ctx} onLongPress={togglePin} pins={pins} />
         </div>
       )}
       {state !== 'selection' && state !== 'link' && chipRow(stateActions(), state, { onAction: runAndClose })}
@@ -296,6 +303,7 @@ export default function ContextDock({ editor, ctx, onOpenCsvWizard, disabled = f
           onClick={() => setGutterOpen((v) => !v)}
         >
           <ParagraphIcon size={14} />
+          <span className="block-gutter-dots" aria-hidden="true">⋯</span>
         </button>
       )}
       <div className="context-dock">
@@ -320,7 +328,7 @@ export default function ContextDock({ editor, ctx, onOpenCsvWizard, disabled = f
       <Popover anchorEl={btnEl} open={open} onClose={() => setOpen(false)} align="end" placement="top" className="dock-popover">
         {popoverBody}
       </Popover>
-      <Popover anchorEl={gutterEl} open={gutterOpen} onClose={() => setGutterOpen(false)} align="start" placement="bottom" className="dock-popover">
+      <Popover anchorEl={gutterEl} open={gutterOpen} onClose={() => setGutterOpen(false)} align="start" placement="bottom" className="dock-popover dock-gutter-popover">
         {popoverBody}
       </Popover>
     </>

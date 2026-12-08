@@ -10,7 +10,7 @@
  * Buttons preventDefault on mousedown so the live selection is never lost
  * before the action runs; actions re-focus via chain().focus().
  */
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { BubbleMenu } from '@tiptap/react';
 import {
   FORMAT_ACTIONS,
@@ -36,22 +36,53 @@ function blockActions() {
   return out;
 }
 
-/** Single registry chip: prevents selection loss, notifies on failure. */
-export function ActionChip({ action, editor, ctx, glyph, onAction }) {
+/**
+ * Single registry chip: prevents selection loss, notifies on failure.
+ * When `onLongPress` is set (context dock pins), holding the chip for
+ * LONG_PRESS_MS fires it instead of running the action on release — a
+ * quick tap still runs the action exactly once.
+ */
+export const LONG_PRESS_MS = 600;
+
+export function ActionChip({ action, editor, ctx, glyph, onAction, onLongPress, pinned = false }) {
   const { t } = useI18n();
   const Icon = action.icon;
   const active = isActionActive(action, editor, ctx);
+  const timerRef = useRef(null);
+  const longPressedRef = useRef(false);
+
+  const clearTimer = () => {
+    if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
+  };
+
+  const run = () => {
+    Promise.resolve(action.run(editor, ctx)).catch(() => ctx.notify('toast.networkError', 'error'));
+    if (onAction) onAction(action);
+  };
+
   return (
     <button
       type="button"
-      className={`sb-btn${active ? ' active' : ''}`}
+      className={`sb-btn${active ? ' active' : ''}${pinned ? ' pinned' : ''}`}
       title={t(action.i18nKey)}
       aria-label={t(action.i18nKey)}
       aria-pressed={active}
       onMouseDown={(e) => e.preventDefault()}
+      onPointerDown={onLongPress ? () => {
+        longPressedRef.current = false;
+        clearTimer();
+        timerRef.current = setTimeout(() => {
+          longPressedRef.current = true;
+          onLongPress(action);
+        }, LONG_PRESS_MS);
+      } : undefined}
+      onPointerUp={onLongPress ? clearTimer : undefined}
+      onPointerLeave={onLongPress ? clearTimer : undefined}
+      onPointerCancel={onLongPress ? clearTimer : undefined}
+      onContextMenu={onLongPress ? (e) => e.preventDefault() : undefined}
       onClick={() => {
-        Promise.resolve(action.run(editor, ctx)).catch(() => ctx.notify('toast.networkError', 'error'));
-        if (onAction) onAction(action);
+        if (onLongPress && longPressedRef.current) { longPressedRef.current = false; return; }
+        run();
       }}
     >
       {glyph || (Icon ? <Icon size={16} /> : t(action.i18nKey))}
@@ -60,7 +91,7 @@ export function ActionChip({ action, editor, ctx, glyph, onAction }) {
 }
 
 /** The mark chips shared by the selection bubble and the context dock. */
-export function MarkChips({ editor, ctx, onAction }) {
+export function MarkChips({ editor, ctx, onAction, onLongPress, pins }) {
   const { t } = useI18n();
   if (!editor) return null;
   const marks = [...FORMAT_ACTIONS, ...(CODE_ACTION ? [CODE_ACTION] : [])];
@@ -74,7 +105,7 @@ export function MarkChips({ editor, ctx, onAction }) {
   return (
     <>
       {marks.map((action) => (
-        <ActionChip key={action.id} action={action} editor={editor} ctx={ctx} glyph={glyphs[action.id]} onAction={onAction} />
+        <ActionChip key={action.id} action={action} editor={editor} ctx={ctx} glyph={glyphs[action.id]} onAction={onAction} onLongPress={onLongPress} pinned={!!(pins && pins.includes(action.id))} />
       ))}
       <span className="table-bubble-sep" />
       <button
@@ -90,7 +121,7 @@ export function MarkChips({ editor, ctx, onAction }) {
       >
         {t('bubble.link')}
       </button>
-      {CLEAR_ACTION && <ActionChip action={CLEAR_ACTION} editor={editor} ctx={ctx} onAction={onAction} />}
+      {CLEAR_ACTION && <ActionChip action={CLEAR_ACTION} editor={editor} ctx={ctx} onAction={onAction} onLongPress={onLongPress} pinned={!!(pins && pins.includes(CLEAR_ACTION.id))} />}
     </>
   );
 }

@@ -343,6 +343,7 @@
   "dock.pinned": "Pinned",
   "dock.hide": "Hide context actions",
   "dock.pin": "Pin this action",
+  "dock.pinHint": "Hold a button to pin it here",
   "dock.openLink": "Open link",
   "dock.copyLink": "Copy link",
   "dock.removeLink": "Remove link",

@@ -654,13 +654,18 @@ body.a11y-reduced-motion * { transition: none !important; animation: none !impor
 .dock-popover { min-width: 220px; max-width: calc(100vw - 16px); }
 .dock-head { font-weight: 700; font-size: 13px; padding: 4px 8px 6px; }
 .dock-section { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; opacity: .7; padding: 2px 8px; }
-.dock-chip-wrap { display: inline-flex; align-items: center; }
-.dock-pin { border: 0; background: transparent; color: inherit; font-size: 10px; padding: 2px 3px; cursor: pointer; opacity: .45; }
-.dock-pin.pinned { opacity: 1; }
 .dock-csv { margin-top: 4px; }
 .dock-link-row { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 2px; }
-.block-gutter-handle { position: fixed; inset-inline-start: 4px; z-index: 40; width: 28px; height: 28px; border-radius: 8px; border: 1px solid rgba(128,128,128,.35); background: var(--bg, #1c1c1e); color: inherit; display: flex; align-items: center; justify-content: center; cursor: pointer; opacity: .8; }
+.dock-pin-hint { font-size: 11px; opacity: .7; padding: 0 8px 4px; }
+.sb-btn.pinned { box-shadow: inset 0 -2px 0 var(--accent, #2f81f7); }
+/* Edge-tab: flush to the editor's inline-start edge, rides the caret line;
+   the lane is reserved by the editor padding so it never covers text. */
+.block-gutter-handle { position: fixed; inset-inline-start: 0; z-index: 40; width: 36px; height: 28px; border: 1px solid rgba(128,128,128,.35); border-inline-start: none; border-radius: 0 9px 9px 0; background: var(--bg, #1c1c1e); color: inherit; display: flex; align-items: center; justify-content: center; gap: 1px; cursor: pointer; opacity: .85; }
 .block-gutter-handle:hover { opacity: 1; }
+.block-gutter-dots { font-size: 14px; line-height: 1; margin-inline-start: -2px; }
+.dock-gutter-popover { margin-inline-start: 36px; }
+/* Send-mode pill in the old trash slot: trash sits right of it, before send. */
+.bb-mode-btn-right { margin-inline-start: auto; flex-shrink: 0; }
 @media (pointer: coarse) {
   .sb-btn, .tb-btn, .dock-chip, .context-dock-btn { min-width: 40px; min-height: 40px; }
 }

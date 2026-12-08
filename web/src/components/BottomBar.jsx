@@ -4,9 +4,9 @@
  *   ( ✦A )                        1 234 / 32 768   ( 🗑 )  ( ➤ )
  *
  * The wand opens the insert palette, the trash clears the message and the
- * salmon circle sends. Right-clicking (or long-pressing) the send button opens
- * the send-mode menu — rich message, draft or edit — mirroring Telegram's
- * "send options" affordance.
+ * salmon circle sends. The mode pill sits in the middle-right; tapping it
+ * (or long-pressing the send button, or right-clicking it) opens the
+ * send-mode menu — rich message, draft or edit.
  *
  * @module components/BottomBar
  */
@@ -195,19 +195,6 @@ export default function BottomBar({
       </button>
 
       <div className="bb-spacer">
-        <button
-          type="button"
-          className="bb-mode-btn"
-          aria-haspopup="menu"
-          aria-expanded={sendMenuOpen}
-          aria-label={t('send.chooseMode')}
-          title={t('send.chooseMode')}
-          onClick={() => (sendMenuOpen ? setSendMenuOpen(false) : openSendMenu())}
-        >
-          {modeLabel.Icon && <modeLabel.Icon size={14} />}
-          <span>{t(modeLabel.i18nKey)}</span>
-          <ChevronDownIcon size={14} />
-        </button>
         {/* Plain counter intentionally absent: the chars meter below shows
             value + progress bar once usage crosses 80% (see limitUsage). */}
         {usage && charCount > 0 && (usage.chars.visible || usage.blocks.visible || usage.media.visible) && (
@@ -236,6 +223,20 @@ export default function BottomBar({
           </span>
         )}
       </div>
+
+      <button
+        type="button"
+        className="bb-mode-btn bb-mode-btn-right"
+        aria-haspopup="menu"
+        aria-expanded={sendMenuOpen}
+        aria-label={t('send.chooseMode')}
+        title={t('send.chooseMode')}
+        onClick={() => (sendMenuOpen ? setSendMenuOpen(false) : openSendMenu())}
+      >
+        {modeLabel.Icon && <modeLabel.Icon size={14} />}
+        <span>{t(modeLabel.i18nKey)}</span>
+        <ChevronDownIcon size={14} />
+      </button>
 
       <button
         type="button"
