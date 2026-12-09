@@ -529,7 +529,17 @@ export default function ContextDock({
           <MarkChips editor={editor} ctx={ctx} onLongPress={togglePin} pins={pins} />
         </div>
       )}
-      {state !== 'selection' && state !== 'link' && chipRow(stateActions(), state, { onAction: runAndClose })}
+      {state === 'block' && (
+        <>
+          <div className="dock-section">{t('dock.sectionText')}</div>
+          {chipRow(flatTextStyles(), 'block-text', { onAction: runAndClose })}
+          <div className="dock-section">{t('dock.sectionLists')}</div>
+          {chipRow(LIST_ACTIONS, 'block-lists', { onAction: runAndClose })}
+          <div className="dock-section">{t('dock.sectionBlock')}</div>
+          {chipRow(blockOps, 'block-ops', { onAction: runAndClose })}
+        </>
+      )}
+      {state !== 'selection' && state !== 'link' && state !== 'block' && chipRow(stateActions(), state, { onAction: runAndClose })}
       {state === 'empty' && onOpenCsvWizard && (
         <button
           type="button"
