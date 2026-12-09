@@ -119,6 +119,7 @@
 
 .bb-btn {
   position: relative;
+  flex: none; /* never squeeze the round buttons narrower than tall */
   width: 48px;
   height: 48px;
   border-radius: 50%;
@@ -541,6 +542,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-width: 0; /* the pill absorbs narrow screens, not the round buttons */
   min-height: 48px;
   border: 1px solid var(--outline);
   background: transparent;
@@ -665,8 +667,10 @@ body.a11y-reduced-motion * { transition: none !important; animation: none !impor
 .block-gutter-handle:hover { opacity: 1; }
 .block-gutter-dots { font-size: 14px; line-height: 1; margin-inline-start: -2px; }
 .dock-gutter-popover { margin-inline-start: 36px; }
-/* Send-mode pill in the old trash slot: trash sits right of it, before send. */
-.bb-mode-btn-right { margin-inline-start: auto; flex-shrink: 0; }
+/* Send-mode pill in the old trash slot: trash sits right of it, before send.
+   It may shrink (label ellipsizes) — the round buttons must stay round. */
+.bb-mode-btn-right { margin-inline-start: auto; }
+.bb-mode-btn > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (pointer: coarse) {
   .sb-btn, .tb-btn, .dock-chip, .context-dock-btn { min-width: 40px; min-height: 40px; }
 }

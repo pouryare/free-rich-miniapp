@@ -679,14 +679,46 @@ export const MapBlock = Node.create({
 });
 
 /**
- * Code-block exit — Enter on an empty last line leaves the block (a paragraph
- * follows it, code kept). The upstream triple-enter exit is unreachable on
- * mobile (no Enter key twice), so this shortens it to one Enter.
- * shortcut: only the last line exits; a blank line mid-block adds a newline,
- * upgrade to column-aware exit if users complain.
+ * Code-block exit, two ways:
+ *   1. A trailing code block always gets an empty paragraph below it, so on
+ *      mobile the user can simply tap that line to leave the block (the
+ *      serializer drops empty blocks, so nothing phantom is sent).
+ *   2. Enter on an empty last line exits via exitCode() (desktop convenience;
+ *      on mobile there is no Enter key to reach it).
+ * shortcut: only a code block that is the doc's last node gets the tap-out
+ * paragraph; a mid-document block already has a following block to tap into.
  */
+function trailingParagraphTr(state) {
+  const { doc, schema } = state;
+  const last = doc.lastChild;
+  if (!last || last.type.name !== 'codeBlock') return null;
+  if (!schema.nodes.paragraph) return null;
+  return state.tr.insert(doc.content.size, schema.nodes.paragraph.create());
+}
+
+const codeExitKey = new PluginKey('codeBlockExit');
+
 export const CodeBlockExit = Extension.create({
   name: 'codeBlockExit',
+
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: codeExitKey,
+        // view() runs after plugins attach — dispatching in onCreate is a
+        // no-op there because the editor view doesn't exist yet.
+        view(editorView) {
+          const tr = trailingParagraphTr(editorView.state);
+          if (tr) editorView.dispatch(tr);
+          return {};
+        },
+        appendTransaction(transactions, _oldState, newState) {
+          if (!transactions.some((t) => t.docChanged)) return null;
+          return trailingParagraphTr(newState);
+        },
+      }),
+    ];
+  },
 
   addKeyboardShortcuts() {
     return {

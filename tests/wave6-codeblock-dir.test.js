@@ -1,9 +1,10 @@
 /**
- * Wave 6 — code-block Enter exit + per-block auto direction.
+ * Wave 6 — code-block exit (Enter + tap-out paragraph) + auto direction.
  *
- * Enter on an empty last line of a code block exits the block (paragraph
- * follows, code kept); Enter elsewhere stays a newline. Every text block
- * (except code) carries dir="auto" as a decoration.
+ * Enter on an empty last line of a code block exits the block; a trailing
+ * code block also gets an empty paragraph below it so tapping outside the
+ * block on mobile lands in that paragraph. Enter elsewhere stays a newline.
+ * Every text block (except code) carries dir="auto" as a decoration.
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { Editor } from '@tiptap/core';
@@ -46,20 +47,43 @@ describe('code block Enter exit', () => {
     expect(editor.getText()).not.toContain('undefined');
   });
 
+  it('trailing code block gets an empty paragraph below it to tap into', () => {
+    const editor = makeEditor('<pre><code>x\n</code></pre>');
+    const types = [];
+    editor.state.doc.forEach((n) => types.push(n.type.name));
+    expect(types).toEqual(['codeBlock', 'paragraph']);
+    expect(editor.state.doc.lastChild.textContent).toBe('');
+  });
+
   it('Enter mid-code adds a newline, stays in the block', () => {
     const editor = makeEditor('<pre><code>ab</code></pre>');
     editor.commands.setTextSelection(2); // between a and b
     enter(editor);
     expect(editor.isActive('codeBlock')).toBe(true);
-    expect(editor.getText()).toBe('a\nb');
+    // code text + block separator + tap-out paragraph
+    expect(editor.getText()).toBe('a\nb\n\n');
+    expect(editor.getText()).toContain('a\nb');
   });
 
   it('Enter on a non-blank last line adds a newline', () => {
     const editor = makeEditor('<pre><code>ab</code></pre>');
-    editor.commands.setTextSelection(editor.state.doc.content.size - 1);
+    // caret at the end of the code text (inside the block, not the
+    // auto-inserted paragraph below it)
+    let codeEnd = null;
+    editor.state.doc.descendants((node, pos) => {
+      if (node.type.name === 'codeBlock') codeEnd = pos + node.nodeSize - 1;
+    });
+    editor.commands.setTextSelection(codeEnd);
     enter(editor);
     expect(editor.isActive('codeBlock')).toBe(true);
-    expect(editor.getText()).toBe('ab\n');
+    expect(editor.getText()).toContain('ab\n');
+  });
+
+  it('tapping the paragraph below the code block exits the block', () => {
+    const editor = makeEditor('<pre><code>x</code></pre>');
+    expect(editor.state.doc.lastChild.type.name).toBe('paragraph');
+    editor.commands.setTextSelection(editor.state.doc.content.size - 1);
+    expect(editor.isActive('codeBlock')).toBe(false);
   });
 });
 
