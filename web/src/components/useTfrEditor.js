@@ -25,6 +25,8 @@ import Subscript from '@tiptap/extension-subscript';
 import Superscript from '@tiptap/extension-superscript';
 
 import {
+  AutoDir,
+  CodeBlockExit,
   Details,
   Footer,
   GalleryBlock,
@@ -115,6 +117,8 @@ export default function useTfrEditor({ placeholder, onUpdate, t, onPasteRejected
       MediaCaption,
       GalleryBlock.configure({ t }),
       MapBlock,
+      CodeBlockExit,
+      AutoDir,
       {
         name: 'typingShortcuts',
         addProseMirrorPlugins() {

@@ -201,16 +201,16 @@ function renderBlock(block, index) {
 
   switch (block.type) {
     case BlockType.PARAGRAPH:
-      return <p key={key}>{renderText(block)}</p>;
+      return <p key={key} dir="auto">{renderText(block)}</p>;
 
     case BlockType.HEADING: {
       const Tag = `h${Math.min(Math.max(block.level || 2, 1), 6)}`;
-      return <Tag key={key}>{renderText(block)}</Tag>;
+      return <Tag key={key} dir="auto">{renderText(block)}</Tag>;
     }
 
     case BlockType.BLOCKQUOTE:
       return (
-        <blockquote key={key}>
+        <blockquote key={key} dir="auto">
           {renderText(block)}
           {block.attribution && <cite>{block.attribution}</cite>}
         </blockquote>
@@ -218,7 +218,7 @@ function renderBlock(block, index) {
 
     case BlockType.PULLQUOTE:
       return (
-        <blockquote key={key} className="pv-pullquote">
+        <blockquote key={key} className="pv-pullquote" dir="auto">
           {renderText(block)}
           {block.attribution && <cite>{block.attribution}</cite>}
         </blockquote>
@@ -226,7 +226,7 @@ function renderBlock(block, index) {
 
     case BlockType.CODE_BLOCK:
       return (
-        <pre key={key}>
+        <pre key={key} dir="ltr">
           {block.language && <span className="pv-lang">{block.language}</span>}
           <code>{block.text}</code>
         </pre>
@@ -240,7 +240,7 @@ function renderBlock(block, index) {
       return (
         <Tag key={key}>
           {(block.items || []).map((item, i) => (
-            <li key={i}>{typeof item === 'string' ? item : item.text || ''}</li>
+            <li key={i} dir="auto">{typeof item === 'string' ? item : item.text || ''}</li>
           ))}
         </Tag>
       );
@@ -250,7 +250,7 @@ function renderBlock(block, index) {
       return (
         <ul key={key} className="pv-checklist">
           {(block.items || []).map((item, i) => (
-            <li key={i} className={item.done ? 'done' : ''}>
+            <li key={i} dir="auto" className={item.done ? 'done' : ''}>
               <span className="pv-box">{item.done ? '✓' : ''}</span>
               {item.text}
             </li>
@@ -265,7 +265,7 @@ function renderBlock(block, index) {
             <thead>
               <tr>
                 {block.header.map((cell, i) => (
-                  <th key={i}>{cell}</th>
+                  <th key={i} dir="auto">{cell}</th>
                 ))}
               </tr>
             </thead>
@@ -274,7 +274,7 @@ function renderBlock(block, index) {
             {(block.rows || []).map((row, r) => (
               <tr key={r}>
                 {row.map((cell, c) => (
-                  <td key={c}>{cell}</td>
+                  <td key={c} dir="auto">{cell}</td>
                 ))}
               </tr>
             ))}
@@ -286,12 +286,12 @@ function renderBlock(block, index) {
       return (
         <details key={key} open>
           <summary>{block.summary}</summary>
-          <p>{block.content}</p>
+          <p dir="auto">{block.content}</p>
         </details>
       );
 
     case BlockType.FOOTER:
-      return <footer key={key}>{renderText(block)}</footer>;
+      return <footer key={key} dir="auto">{renderText(block)}</footer>;
 
     case BlockType.MATH_BLOCK:
       return (

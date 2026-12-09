@@ -9,6 +9,8 @@
  */
 
 import { Extension, Mark, Node, mergeAttributes } from '@tiptap/core';
+import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { mediaKindForUrl } from '../editor/editor-actions.js';
 import { EDITOR_MEDIA_SCHEMES, MEDIA_SCHEMES, safeUrl } from '../lib/html-serializer.js';
 
@@ -673,5 +675,60 @@ export const MapBlock = Node.create({
         ({ commands }) =>
           commands.insertContent({ type: this.name, attrs }),
     };
+  },
+});
+
+/**
+ * Code-block exit — Enter on an empty last line leaves the block (a paragraph
+ * follows it, code kept). The upstream triple-enter exit is unreachable on
+ * mobile (no Enter key twice), so this shortens it to one Enter.
+ * shortcut: only the last line exits; a blank line mid-block adds a newline,
+ * upgrade to column-aware exit if users complain.
+ */
+export const CodeBlockExit = Extension.create({
+  name: 'codeBlockExit',
+
+  addKeyboardShortcuts() {
+    return {
+      Enter: () => {
+        const { selection } = this.editor.state;
+        const { $from, empty } = selection;
+        if (!empty || $from.parent.type.name !== 'codeBlock') return false;
+        const text = $from.parent.textContent;
+        const atEnd = $from.pos === $from.end();
+        if (!atEnd || !(text === '' || text.endsWith('\n'))) return false;
+        return this.editor.commands.exitCode();
+      },
+    };
+  },
+});
+
+/**
+ * Per-block automatic direction (Telegram-style): every text block carries
+ * `dir="auto"`, so a Persian line flows RTL and an English line LTR without
+ * the user toggling a global direction. Neutral/empty lines inherit the
+ * pane's dir (the RTL toggle), which stays the default. Decoration only —
+ * the serializer/doc are untouched (`dir` never enters getHTML()).
+ */
+export const AutoDir = Extension.create({
+  name: 'autoDir',
+
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: new PluginKey('autoDir'),
+        props: {
+          decorations(state) {
+            const decos = [];
+            state.doc.descendants((node, pos) => {
+              if (!node.isTextblock || node.type.name === 'codeBlock') return;
+              decos.push(Decoration.node(pos, pos + node.nodeSize, { dir: 'auto' }));
+              return false;
+            });
+            return decos.length ? DecorationSet.create(state.doc, decos) : DecorationSet.empty;
+          },
+        },
+      }),
+    ];
   },
 });

@@ -149,7 +149,7 @@ export const ParagraphIcon = (p) => (
 
 /** Heading icon; `level` renders as a small digit, omit it for a plain "H". */
 export const HeadingIcon = ({ size = 20, level = '' }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+  <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false" dir="ltr">
     <text
       x={level === '' ? '4' : '1'}
       y="18"

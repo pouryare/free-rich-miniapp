@@ -2,8 +2,8 @@
  * App — Mini App shell.
  *
  *   ┌ header ─────────────────────────── [💾] ┐
- *   │ [Aa][B][list][table][link][media][Σ]    │
  *   │  editor            (preview overlay)    │
+ *   │ [Aa][B][list][table][link][media][Σ]    │
  *   │ (✦A)  [mode]          chars  (🗑) (➤)   │
  *   └─────────────────────────────────────────┘
  *
@@ -107,6 +107,7 @@ function Shell({ lang, onLangChange }) {
   const [csvOpen, setCsvOpen] = useState(false);
   const [dockState, setDockState] = useState('block');
   const [blurred, setBlurred] = useState(false);
+  const manualBlurRef = useRef(false);
   const [a11y, setA11y] = useState(() => {
     try { return JSON.parse(localStorage.getItem('tfr-a11y') || 'null') || { fontSize: 'normal' }; }
     catch { return { fontSize: 'normal' }; }
@@ -274,10 +275,20 @@ function Shell({ lang, onLangChange }) {
     document.body.classList.toggle('a11y-reduced-motion', !!a11y.reducedMotion);
   }, [a11y]);
 
+  // Privacy-blur while backgrounded; unblur on return unless the user
+  // blurred manually via Tools (manualBlurRef).
   useEffect(() => {
-    const onVis = () => { if (document.hidden) setBlurred(true); };
+    const onVis = () => {
+      if (document.hidden) setBlurred(true);
+      else if (!manualBlurRef.current) setBlurred(false);
+    };
+    const onFocus = () => { if (!manualBlurRef.current) setBlurred(false); };
     document.addEventListener('visibilitychange', onVis);
-    return () => document.removeEventListener('visibilitychange', onVis);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('focus', onFocus);
+    };
   }, []);
 
   // Offline outbox: drain queued sends whenever connectivity returns.
@@ -355,6 +366,15 @@ function Shell({ lang, onLangChange }) {
       return !prev;
     });
   }, [notify]);
+
+  // Tap/click on empty editor space (below/beside the text) puts the caret
+  // at the end of the doc — the whole pane is the target, not just the text.
+  const handlePaneClick = useCallback((event) => {
+    if (!editor) return;
+    const pm = editor.view.dom;
+    if (event.target !== pm && event.target !== event.currentTarget) return;
+    editor.chain().focus('end').run();
+  }, [editor]);
 
   /* ── send ── */
 
@@ -704,10 +724,8 @@ function Shell({ lang, onLangChange }) {
         </button>
       )}
 
-      {!focusMode && <Toolbar editor={editor} ctx={ctx} />}
-
       <main className={`workspace${previewOpen ? ' with-preview' : ''}${focusMode ? ' focus-mode' : ''}${blurred ? ' privacy-blurred' : ''}`}>
-        <div className="editor-pane" dir={isRtl ? 'rtl' : 'ltr'}>
+        <div className="editor-pane" dir={isRtl ? 'rtl' : 'ltr'} onClick={handlePaneClick}>
           {showHints && charCount === 0 && (
             <div className="hint-strip">
               <span>{t('hints.wand')}</span>
@@ -716,7 +734,7 @@ function Shell({ lang, onLangChange }) {
               <button type="button" onClick={dismissHints} aria-label={t('window.close')}>×</button>
             </div>
           )}
-          <EditorContent editor={editor} />
+          <EditorContent editor={editor} className="editor-surface" />
           <SelectionBubble editor={editor} ctx={ctx} suppress={!focusMode && a11y.dockEnabled !== false && (dockState === 'selection' || dockState === 'table')} />
           {!focusMode && a11y.dockEnabled !== false && (
             <ContextDock editor={editor} ctx={ctx} onOpenCsvWizard={() => setCsvOpen(true)} onStateChange={setDockState} />
@@ -759,6 +777,8 @@ function Shell({ lang, onLangChange }) {
           </div>
         )}
       </main>
+
+      {!focusMode && <Toolbar editor={editor} ctx={ctx} />}
 
       {!focusMode && (
         <BottomBar
@@ -819,7 +839,7 @@ function Shell({ lang, onLangChange }) {
         a11y={a11y}
         onA11yChange={setA11y}
         blurred={blurred}
-        onToggleBlur={() => setBlurred((v) => !v)}
+        onToggleBlur={() => { manualBlurRef.current = !blurred; setBlurred(!blurred); }}
       />
       </Suspense>
 
