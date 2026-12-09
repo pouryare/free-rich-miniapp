@@ -186,17 +186,18 @@ export default function BottomBar({
         )}
       </div>
 
-      <button
-        type="button"
-        className="bb-btn"
-        title={t('bottom.clear')}
-        aria-label={t('bottom.clear')}
-        onClick={onClear}
-      >
-        <TrashIcon size={20} />
-      </button>
+      <div className="bb-actions">
+        <button
+          type="button"
+          className="bb-btn"
+          title={t('bottom.clear')}
+          aria-label={t('bottom.clear')}
+          onClick={onClear}
+        >
+          <TrashIcon size={20} />
+        </button>
 
-      <div className="bb-send-pill" ref={sendRef}>
+        <div className="bb-send-pill" ref={sendRef}>
         <button
           type="button"
           className="bb-send-main"
@@ -213,23 +214,25 @@ export default function BottomBar({
             openSendMenu();
           }}
         >
-          {modeLabel.Icon && <modeLabel.Icon size={15} />}
           <span className="bb-send-label">{t(modeLabel.i18nKey)}</span>
           <SendIcon size={19} />
         </button>
-        <button
-          type="button"
-          className="bb-send-mode"
-          aria-haspopup="menu"
-          aria-expanded={sendMenuOpen}
-          aria-label={t('send.chooseMode')}
-          title={t('send.chooseMode')}
-          disabled={sending}
-          onClick={() => (sendMenuOpen ? setSendMenuOpen(false) : openSendMenu())}
-        >
-          <ChevronDownIcon size={16} />
-        </button>
+          <button
+            type="button"
+            className="bb-send-mode"
+            aria-haspopup="menu"
+            aria-expanded={sendMenuOpen}
+            aria-label={t('send.chooseMode')}
+            title={t('send.chooseMode')}
+            disabled={sending}
+            onClick={() => (sendMenuOpen ? setSendMenuOpen(false) : openSendMenu())}
+          >
+            <ChevronDownIcon size={16} />
+          </button>
+        </div>
       </div>
+
+      <div className="bb-spacer bb-spacer-end" aria-hidden="true" />
 
       {sendMenuAsSheet ? (
         <Sheet open={sendMenuOpen} onClose={() => setSendMenuOpen(false)} title={t('send.menuTitle')}>

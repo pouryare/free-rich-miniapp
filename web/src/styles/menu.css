@@ -7,6 +7,12 @@
   z-index: 300;
   min-width: 210px;
   max-width: min(360px, calc(100vw - 16px));
+  /* Never taller than the (keyboard-shrunken) viewport: the last rows must
+     stay reachable. Popover() clamps top against the measured height, so
+     capping here guarantees every row is inside the visible area. */
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--menu);
   border: 1px solid var(--outline);
   border-radius: 12px;

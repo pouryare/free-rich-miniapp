@@ -109,12 +109,22 @@
 /* ═══════════════════════════ Bottom bar ═══════════════════════════ */
 
 .bottombar {
-  display: flex;
+  /* [meters | trash+send group | spacer]: the group stays centered even
+     when the meters appear/disappear on the inline-start side. */
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: 10px;
   padding: 12px 16px 14px;
   background: var(--bg);
   flex-shrink: 0;
+}
+
+.bb-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  justify-self: center;
 }
 
 .bb-btn {
@@ -145,13 +155,15 @@
 }
 
 .bb-spacer {
-  flex: 1;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 10px;
   min-width: 0;
 }
+
+/* Empty third column mirroring .bb-spacer so the action group centers. */
+.bb-spacer-end { visibility: hidden; }
 
 .bb-mode {
   font-size: 11px;
@@ -652,11 +664,12 @@ body.a11y-reduced-motion * { transition: none !important; animation: none !impor
 /* ── wave 5 Phase 3: context dock (wave 7: pane-anchored, draggable) ──
    Anchored to .editor-pane (position:relative), never the viewport, so the
    keyboard opening can never strand the button over the text. */
-.context-dock { position: absolute; z-index: 55; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
-.context-dock-btn { width: 48px; height: 48px; border-radius: 50%; border: 1px solid rgba(128,128,128,.4); background: var(--bg, #1c1c1e); color: inherit; display: flex; align-items: center; justify-content: center; cursor: grab; box-shadow: 0 6px 20px rgba(0,0,0,.4); touch-action: none; }
+.context-dock { position: absolute; z-index: 55; width: 48px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.context-dock-btn { width: 48px; height: 48px; border-radius: 50%; border: 1px solid rgba(128,128,128,.4); background: var(--bg, #1c1c1e); color: inherit; display: flex; align-items: center; justify-content: center; cursor: grab; box-shadow: 0 6px 20px rgba(0,0,0,.4); touch-action: none; flex: none; }
 .context-dock-btn.dragging { cursor: grabbing; opacity: .85; }
 .context-dock-btn:hover { background: rgba(128,128,128,.18); }
-.dock-hint { max-width: 220px; padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(128,128,128,.35); background: var(--menu, #2c2c2e); color: inherit; font-size: 12px; cursor: pointer; text-align: start; }
+/* Out of flow: the hint must never widen the dock column or move the circle. */
+.dock-hint { position: absolute; bottom: calc(100% + 8px); inset-inline-end: 0; max-width: 220px; padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(128,128,128,.35); background: var(--menu, #2c2c2e); color: inherit; font-size: 12px; cursor: pointer; text-align: start; white-space: nowrap; }
 .dock-popover { min-width: 220px; max-width: calc(100vw - 16px); }
 .dock-head { font-weight: 700; font-size: 13px; padding: 4px 8px 6px; }
 .dock-section { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; opacity: .7; padding: 2px 8px; }

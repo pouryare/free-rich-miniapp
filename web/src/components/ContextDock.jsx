@@ -100,41 +100,68 @@ function flatTextStyles() {
   return out;
 }
 
-/** Dock home: bottom inline-end corner of the editor pane. */
-const DOCK_HOME = { side: 'end', bottom: 12 };
+/**
+ * Dock position — the CIRCLE's anchor, never the hint pill's.
+ * `side` chooses the pane's inline-start/end edge; `top` is the circle's
+ * offset from the pane top, preserved exactly across drags and re-snaps
+ * (Y must never drift when only the side changes). Legacy saves stored
+ * `bottom` instead of `top` — migrated once in loadDockPos.
+ */
+const DOCK_HOME = { side: 'end', top: null };
 
 function loadDockPos() {
   try {
     const parsed = JSON.parse(localStorage.getItem(POS_KEY) || 'null');
     if (!parsed || typeof parsed !== 'object') return { ...DOCK_HOME };
     const side = parsed.side === 'start' ? 'start' : 'end';
-    const bottom = Math.max(0, Math.min(2000, Number(parsed.bottom) || 0));
-    return { side, bottom };
+    let top = parsed.top;
+    if (top == null && typeof parsed.bottom === 'number') {
+      // legacy {side, bottom} → top derived later against the pane; keep bottom until then
+      return { side, top: null, bottom: parsed.bottom };
+    }
+    top = top == null ? null : Math.max(0, Math.min(2000, Number(top) || 0));
+    return { side, top };
   } catch {
     return { ...DOCK_HOME };
   }
 }
 
 function saveDockPos(pos) {
-  try { localStorage.setItem(POS_KEY, JSON.stringify(pos)); } catch {}
+  try {
+    const { side, top } = pos;
+    localStorage.setItem(POS_KEY, JSON.stringify({ side, top }));
+  } catch {}
 }
 
 /**
- * Snap a free drag point to the nearest pane edge.
- * @param {number} x pointer x (viewport coords)
- * @param {number} y pointer y (viewport coords)
- * @param {HTMLElement} container pane element
- * @returns {{side: 'start'|'end', bottom: number}}
+ * Resolve a stored position against the pane's current size.
+ * `top: null` = sit 12px above the pane bottom (the default home);
+ * a legacy `bottom` converts to an equivalent `top`.
+ * @param {{side: string, top: number|null, bottom?: number}} pos
+ * @param {number} paneHeight
+ * @returns {number} top offset in px
  */
-export function snapDockPos(x, y, container) {
+export function resolveDockTop(pos, paneHeight) {
+  if (typeof pos?.top === 'number') return Math.max(0, Math.min(pos.top, Math.max(0, paneHeight - 52)));
+  if (typeof pos?.bottom === 'number') return Math.max(0, paneHeight - pos.bottom - 48);
+  return Math.max(0, paneHeight - 60);
+}
+
+/**
+ * Snap the dragged CIRCLE to the nearest vertical (inline-start/end) edge.
+ * Vertical position is taken from the circle's own rect — the pointer and
+ * the wider hint pill must never define it, and Y is never rewritten here.
+ * @param {HTMLElement} circle the dock button element
+ * @param {HTMLElement} container pane element
+ * @returns {{side: 'start'|'end', top: number}}
+ */
+export function snapDockPos(circle, container) {
   const r = container.getBoundingClientRect();
-  const relX = x - r.left;
-  const relY = y - r.top;
-  const distStart = relX;
-  const distEnd = r.width - relX;
-  const side = distStart <= distEnd ? 'start' : 'end';
-  const bottom = Math.max(0, Math.round(r.height - relY));
-  return { side, bottom };
+  const c = circle.getBoundingClientRect();
+  const centerX = c.left + c.width / 2 - r.left;
+  const side = centerX <= r.width / 2 ? 'start' : 'end';
+  const top = Math.max(0, Math.round(c.top - r.top));
+  return { side, top };
 }
 
 /**
@@ -236,12 +263,13 @@ export default function ContextDock({
   }, [state]);
 
   // ── drag / snap-to-edge ──────────────────────────────────────────────
+  // Drag follows the pointer free (left/top), the CIRCLE's center drives
+  // the side decision, and Y is read off the circle's own rect — so the
+  // hint pill (absolute, out of flow) and the pointer can never shift it.
   useEffect(() => {
     const onMove = (event) => {
       const d = dragRef.current;
       if (!d) return;
-      d.lastX = event.clientX;
-      d.lastY = event.clientY;
       const dx = event.clientX - d.startX;
       const dy = event.clientY - d.startY;
       if (!d.moved && Math.hypot(dx, dy) > DRAG_THRESHOLD_PX) d.moved = true;
@@ -254,8 +282,8 @@ export default function ContextDock({
       if (!d || !d.moved) return;
       suppressClickRef.current = true;
       const pane = btnEl?.closest?.('.editor-pane');
-      if (pane) {
-        const snapped = snapDockPos(d.lastX, d.lastY, pane);
+      if (pane && btnEl) {
+        const snapped = snapDockPos(btnEl, pane);
         setDockPos(snapped);
         saveDockPos(snapped);
       }
@@ -289,9 +317,12 @@ export default function ContextDock({
     saveDockPos({ ...DOCK_HOME });
   };
 
-  const dockStyle = dragPos && btnEl?.closest?.('.editor-pane')
+  const paneEl = btnEl?.closest?.('.editor-pane');
+  const paneHeight = paneEl ? paneEl.getBoundingClientRect().height : 0;
+  const dockTop = resolveDockTop(dockPos, paneHeight);
+  const dockStyle = dragPos && paneEl
     ? (() => {
-        const pane = btnEl.closest('.editor-pane').getBoundingClientRect();
+        const pane = paneEl.getBoundingClientRect();
         return {
           left: Math.max(0, dragPos.x - pane.left - 24),
           right: 'auto',
@@ -299,9 +330,13 @@ export default function ContextDock({
           bottom: 'auto',
         };
       })()
-    : dockPos.side === 'start'
-      ? { insetInlineStart: 12, insetInlineEnd: 'auto', bottom: dockPos.bottom }
-      : { insetInlineEnd: 12, bottom: dockPos.bottom };
+    : {
+        top: dockTop,
+        bottom: 'auto',
+        ...(dockPos.side === 'start'
+          ? { insetInlineStart: 12, insetInlineEnd: 'auto' }
+          : { insetInlineEnd: 12, insetInlineStart: 'auto' }),
+      };
 
   if (!editor || disabled) return null;
 
