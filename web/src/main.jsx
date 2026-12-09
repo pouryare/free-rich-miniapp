@@ -8,7 +8,6 @@ import { initTelegram } from './lib/tg.js';
 
 import './styles/theme.css';
 import './styles/app.css';
-import './styles/toolbar.css';
 import './styles/menu.css';
 import './styles/editor.css';
 import './styles/preview.css';

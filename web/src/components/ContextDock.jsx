@@ -1,19 +1,30 @@
 /**
- * ContextDock — the floating, context-aware button (wave 5 phase 3).
+ * ContextDock — the single floating, context-aware button (wave 7).
  *
- * One button whose icon follows the live caret/selection context (via
- * detectContext) and whose popover offers exactly the registry actions that
- * make sense there: inserts for an empty doc, marks for a selection, block
- * conversions for a caret, table ops in a cell, caption ops on media, and
- * link ops inside a link. Everything runs through the shared action registry
- * (editor-actions.js) — this component only picks *which* actions show.
+ * One draggable button whose icon follows the live caret/selection context
+ * (via detectContext) and whose popover offers exactly the registry actions
+ * that make sense there: inserts for an empty doc, marks for a selection,
+ * block conversions for a caret, table ops in a cell, caption ops on media,
+ * link ops inside a link — plus undo/redo, the direct table/link/formula
+ * actions the old toolbar owned, and the layout tools (preview, outline,
+ * focus, RTL, save) that used to live in the header. Everything runs through
+ * the shared action registry (editor-actions.js) — this component only picks
+ * *which* actions show. The old toolbar row is gone; this is now the only
+ * formatting surface besides the transient selection bubble.
+ *
+ * Dragging: long-press (or press-and-move past a small threshold) drags the
+ * button; releasing snaps it to the nearest pane edge. Position persists in
+ * localStorage (`tfr-dock-pos`); a double-tap resets it to the default
+ * bottom-inline-end corner. The button is anchored to the editor pane
+ * (position:absolute), never the viewport, so the keyboard opening can
+ * never strand it over the text.
  *
  * Extras: a pinned row (long-press a chip to pin/unpin, max 6, localStorage),
- * an edge-tab gutter handle that opens the same popover anchored to the
- * active block, one-time hints per state, and the `a11y.dockEnabled` kill
- * switch (disabled prop). Marks and block conversions stay open so several
- * can be applied in a row; inserts/actions close the popover. Buttons
- * preventDefault on mousedown so the live selection survives.
+ * one-time hints per state, and the `a11y.dockEnabled` kill switch
+ * (disabled prop). Marks, block conversions, undo/redo and direct actions
+ * stay open so several can be applied in a row; inserts/actions that point
+ * at a dialog close the popover. Buttons preventDefault on mousedown so the
+ * live selection survives.
  *
  * @module components/ContextDock
  */
@@ -30,21 +41,35 @@ import {
   FORMULA_ACTION,
   LINK_ACTION,
   EXTRA_ACTIONS,
+  insertFormula,
+  insertLink,
+  insertTable,
   isActionEnabled,
+  isInTableCell,
 } from '../editor/editor-actions.js';
 import { detectContext } from '../editor/context.js';
 import {
-  WandIcon,
-  TextStyleIcon,
-  ParagraphIcon,
-  TableIcon,
+  FocusIcon,
   ImageIcon,
   LinkIcon,
+  OutlineIcon,
+  ParagraphIcon,
+  PreviewIcon,
+  RedoIcon,
+  RtlIcon,
+  SaveIcon,
+  TableIcon,
+  TextStyleIcon,
+  ToolsIcon,
+  UndoIcon,
+  WandIcon,
 } from './Icons.jsx';
 import { useI18n } from '../i18n/index.js';
 
 const PINNED_KEY = 'tfr-dock-pinned';
+const POS_KEY = 'tfr-dock-pos';
 const MAX_PINS = 6;
+const DRAG_THRESHOLD_PX = 8;
 const HINT_STATES = ['selection', 'table', 'empty'];
 
 const STATE_ICON = {
@@ -75,6 +100,43 @@ function flatTextStyles() {
   return out;
 }
 
+/** Dock home: bottom inline-end corner of the editor pane. */
+const DOCK_HOME = { side: 'end', bottom: 12 };
+
+function loadDockPos() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(POS_KEY) || 'null');
+    if (!parsed || typeof parsed !== 'object') return { ...DOCK_HOME };
+    const side = parsed.side === 'start' ? 'start' : 'end';
+    const bottom = Math.max(0, Math.min(2000, Number(parsed.bottom) || 0));
+    return { side, bottom };
+  } catch {
+    return { ...DOCK_HOME };
+  }
+}
+
+function saveDockPos(pos) {
+  try { localStorage.setItem(POS_KEY, JSON.stringify(pos)); } catch {}
+}
+
+/**
+ * Snap a free drag point to the nearest pane edge.
+ * @param {number} x pointer x (viewport coords)
+ * @param {number} y pointer y (viewport coords)
+ * @param {HTMLElement} container pane element
+ * @returns {{side: 'start'|'end', bottom: number}}
+ */
+export function snapDockPos(x, y, container) {
+  const r = container.getBoundingClientRect();
+  const relX = x - r.left;
+  const relY = y - r.top;
+  const distStart = relX;
+  const distEnd = r.width - relX;
+  const side = distStart <= distEnd ? 'start' : 'end';
+  const bottom = Math.max(0, Math.round(r.height - relY));
+  return { side, bottom };
+}
+
 /**
  * @param {{
  *   editor: object|null,
@@ -82,21 +144,50 @@ function flatTextStyles() {
  *   onOpenCsvWizard?: () => void,
  *   disabled?: boolean,
  *   onStateChange?: (state: string) => void,
+ *   onOpenTools?: () => void,
+ *   onTogglePreview?: () => void,
+ *   previewOpen?: boolean,
+ *   onToggleOutline?: () => void,
+ *   outlineOpen?: boolean,
+ *   onToggleFocus?: () => void,
+ *   isRtl?: boolean,
+ *   onToggleRtl?: () => void,
+ *   onSaveDraft?: () => void,
+ *   dirty?: boolean,
+ *   saving?: boolean,
  * }} props
  */
-export default function ContextDock({ editor, ctx, onOpenCsvWizard, disabled = false, onStateChange }) {
+export default function ContextDock({
+  editor,
+  ctx,
+  onOpenCsvWizard,
+  disabled = false,
+  onStateChange,
+  onOpenTools,
+  onTogglePreview,
+  previewOpen = false,
+  onToggleOutline,
+  outlineOpen = false,
+  onToggleFocus,
+  isRtl = false,
+  onToggleRtl,
+  onSaveDraft,
+  dirty = false,
+  saving = false,
+}) {
   const { t } = useI18n();
   const [state, setState] = useState(() => detectContext(editor));
   const [open, setOpen] = useState(false);
-  const [gutterOpen, setGutterOpen] = useState(false);
   const [pins, setPins] = useState(loadPins);
   const [hintState, setHintState] = useState(null);
   const [pinHint, setPinHint] = useState(() => {
     try { return !localStorage.getItem('tfr-hint-dock-pin'); } catch { return false; }
   });
-  const [gutterPos, setGutterPos] = useState(null);
   const [btnEl, setBtnEl] = useState(null);
-  const [gutterEl, setGutterEl] = useState(null);
+  const [dockPos, setDockPos] = useState(loadDockPos);
+  const [dragPos, setDragPos] = useState(null);
+  const dragRef = useRef(null);
+  const suppressClickRef = useRef(false);
 
   // Track the live context; report it up so App can suppress the bubble.
   // Runs on every transaction (not just selectionUpdate) because content
@@ -107,29 +198,14 @@ export default function ContextDock({ editor, ctx, onOpenCsvWizard, disabled = f
       const next = detectContext(editor);
       setState((prev) => (prev === next ? prev : next));
       if (onStateChange) onStateChange(next);
-      // Edge-tab gutter handle follows the caret line (block state only).
-      if (next === 'block') {
-        try {
-          const coords = editor.view.coordsAtPos(editor.state.selection.from, { side: -1 });
-          setGutterPos({ top: coords.top });
-        } catch {
-          setGutterPos(null);
-        }
-      } else {
-        setGutterPos(null);
-      }
     };
     update();
     editor.on('selectionUpdate', update);
     editor.on('transaction', update);
-    // The editor pane scrolls independently — keep the tab on its line.
-    const scrollEl = editor.view.dom.closest('.editor-pane') || editor.view.dom;
-    scrollEl.addEventListener('scroll', update, { passive: true });
     window.addEventListener('resize', update);
     return () => {
       editor.off('selectionUpdate', update);
       editor.off('transaction', update);
-      scrollEl.removeEventListener('scroll', update);
       window.removeEventListener('resize', update);
     };
   }, [editor, onStateChange]);
@@ -150,15 +226,82 @@ export default function ContextDock({ editor, ctx, onOpenCsvWizard, disabled = f
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
 
-  // Collapse the top toolbar while a dock popover is open; also hide the
-  // selection bubble while the dock owns selection/table — TipTap only
-  // re-evaluates shouldShow on transactions, so a stale tippy would linger.
+  // Hide the selection bubble while the dock owns selection/table —
+  // TipTap only re-evaluates shouldShow on transactions, so a stale tippy
+  // would linger.
   useEffect(() => {
     const owns = state === 'selection' || state === 'table';
-    document.body.classList.toggle('dock-popover-open', open || gutterOpen);
     document.body.classList.toggle('dock-owns-bubble', owns);
-    return () => { document.body.classList.remove('dock-popover-open', 'dock-owns-bubble'); };
-  }, [open, gutterOpen, state]);
+    return () => { document.body.classList.remove('dock-owns-bubble'); };
+  }, [state]);
+
+  // ── drag / snap-to-edge ──────────────────────────────────────────────
+  useEffect(() => {
+    const onMove = (event) => {
+      const d = dragRef.current;
+      if (!d) return;
+      d.lastX = event.clientX;
+      d.lastY = event.clientY;
+      const dx = event.clientX - d.startX;
+      const dy = event.clientY - d.startY;
+      if (!d.moved && Math.hypot(dx, dy) > DRAG_THRESHOLD_PX) d.moved = true;
+      if (d.moved) setDragPos({ x: event.clientX, y: event.clientY });
+    };
+    const onUp = () => {
+      const d = dragRef.current;
+      dragRef.current = null;
+      setDragPos(null);
+      if (!d || !d.moved) return;
+      suppressClickRef.current = true;
+      const pane = btnEl?.closest?.('.editor-pane');
+      if (pane) {
+        const snapped = snapDockPos(d.lastX, d.lastY, pane);
+        setDockPos(snapped);
+        saveDockPos(snapped);
+      }
+    };
+    window.addEventListener('pointermove', onMove, { passive: true });
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+  }, [btnEl]);
+
+  const onDockPointerDown = (event) => {
+    dragRef.current = {
+      startX: event.clientX, startY: event.clientY,
+      lastX: event.clientX, lastY: event.clientY, moved: false,
+    };
+  };
+
+  const onDockClick = () => {
+    if (suppressClickRef.current) { suppressClickRef.current = false; return; }
+    setOpen((v) => !v);
+  };
+
+  const onDockDoubleClick = () => {
+    suppressClickRef.current = true;
+    setOpen(false);
+    setDockPos({ ...DOCK_HOME });
+    saveDockPos({ ...DOCK_HOME });
+  };
+
+  const dockStyle = dragPos && btnEl?.closest?.('.editor-pane')
+    ? (() => {
+        const pane = btnEl.closest('.editor-pane').getBoundingClientRect();
+        return {
+          left: Math.max(0, dragPos.x - pane.left - 24),
+          right: 'auto',
+          top: Math.max(0, dragPos.y - pane.top - 24),
+          bottom: 'auto',
+        };
+      })()
+    : dockPos.side === 'start'
+      ? { insetInlineStart: 12, insetInlineEnd: 'auto', bottom: dockPos.bottom }
+      : { insetInlineEnd: 12, bottom: dockPos.bottom };
 
   if (!editor || disabled) return null;
 
@@ -177,6 +320,28 @@ export default function ContextDock({ editor, ctx, onOpenCsvWizard, disabled = f
 
   const runAndClose = () => setOpen(false);
   const Icon = STATE_ICON[state] || WandIcon;
+
+  // Direct (menu-less) actions the old toolbar owned: table / link / formula.
+  // Same table-cell guard as the toolbar's direct() helper.
+  const direct = (fn) => {
+    if (!editor) return;
+    if (isInTableCell(editor)) {
+      ctx.notify('toast.tableCellPlainText', 'info');
+      return;
+    }
+    Promise.resolve(fn(editor, ctx)).catch(() => ctx.notify('toast.networkError', 'error'));
+  };
+
+  const canUndo = !!editor && editor.can().undo();
+  const canRedo = !!editor && editor.can().redo();
+
+  const layoutTools = [
+    onOpenTools && { key: 'tools', Icon: ToolsIcon, label: t('tools.title'), active: false, onClick: () => { setOpen(false); onOpenTools(); } },
+    onTogglePreview && { key: 'preview', Icon: PreviewIcon, label: t('titlebar.preview'), active: previewOpen, onClick: () => onTogglePreview() },
+    onToggleOutline && { key: 'outline', Icon: OutlineIcon, label: t('outline.title'), active: outlineOpen, onClick: () => onToggleOutline() },
+    onToggleFocus && { key: 'focus', Icon: FocusIcon, label: t('focus.enter'), active: false, onClick: () => { setOpen(false); onToggleFocus(); } },
+    onToggleRtl && { key: 'rtl', Icon: RtlIcon, label: t('block.rtl'), active: isRtl, onClick: () => onToggleRtl() },
+  ].filter(Boolean);
 
   // ── per-state action lists, straight from the shared registry ──
   const insertTable = EXTRA_ACTIONS.find((a) => a.id === 'insertTable');
@@ -231,6 +396,93 @@ export default function ContextDock({ editor, ctx, onOpenCsvWizard, disabled = f
     <>
       <div className="dock-head">{t(`dock.${state}`)}</div>
       {pinHint && <div className="dock-pin-hint">{t('dock.pinHint')}</div>}
+      <div className="sb-row dock-history">
+        <button
+          type="button"
+          className="sb-btn"
+          title={t('toolbar.undo')}
+          aria-label={t('toolbar.undo')}
+          disabled={!canUndo}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => editor && editor.chain().focus().undo().run()}
+        >
+          <UndoIcon size={16} />
+        </button>
+        <button
+          type="button"
+          className="sb-btn"
+          title={t('toolbar.redo')}
+          aria-label={t('toolbar.redo')}
+          disabled={!canRedo}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => editor && editor.chain().focus().redo().run()}
+        >
+          <RedoIcon size={16} />
+        </button>
+        <span className="table-bubble-sep" />
+        <button
+          type="button"
+          className={`sb-btn${editor && editor.isActive('table') ? ' active' : ''}`}
+          title={t('toolbar.table')}
+          aria-label={t('toolbar.table')}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => { direct(insertTable); setOpen(false); }}
+        >
+          <TableIcon size={16} />
+        </button>
+        <button
+          type="button"
+          className={`sb-btn${editor && editor.isActive('link') ? ' active' : ''}`}
+          title={t('toolbar.link')}
+          aria-label={t('toolbar.link')}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => { direct(insertLink); setOpen(false); }}
+        >
+          <LinkIcon size={16} />
+        </button>
+        <button
+          type="button"
+          className="sb-btn"
+          title={t('toolbar.formula')}
+          aria-label={t('toolbar.formula')}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => { direct(insertFormula); setOpen(false); }}
+        >
+          <TextStyleIcon size={16} />
+        </button>
+      </div>
+      {layoutTools.length > 0 && (
+        <div className="sb-row dock-layout">
+          {layoutTools.map((tool) => (
+            <button
+              key={tool.key}
+              type="button"
+              className={`sb-btn${tool.active ? ' active' : ''}`}
+              title={tool.label}
+              aria-label={tool.label}
+              aria-pressed={tool.active}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={tool.onClick}
+            >
+              <tool.Icon size={16} />
+            </button>
+          ))}
+          {onSaveDraft && (
+            <button
+              type="button"
+              className="sb-btn"
+              title={t('titlebar.saveDraft')}
+              aria-label={t('titlebar.saveDraft')}
+              disabled={saving}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => { onSaveDraft(); }}
+            >
+              <SaveIcon size={16} />
+              {dirty && <span className="dock-dirty-dot" aria-hidden="true" />}
+            </button>
+          )}
+        </div>
+      )}
       {pinnedActions.length > 0 && (
         <>
           <div className="dock-section">{t('dock.pinned')}</div>
@@ -290,23 +542,7 @@ export default function ContextDock({ editor, ctx, onOpenCsvWizard, disabled = f
 
   return (
     <>
-      {state !== 'selection' && state !== 'table' && state !== 'empty' && gutterPos && (
-        <button
-          ref={(el) => setGutterEl(el)}
-          type="button"
-          className="block-gutter-handle"
-          style={{ top: gutterPos.top }}
-          title={t('dock.label')}
-          aria-label={t('dock.label')}
-          aria-haspopup="menu"
-          aria-expanded={gutterOpen}
-          onClick={() => setGutterOpen((v) => !v)}
-        >
-          <ParagraphIcon size={14} />
-          <span className="block-gutter-dots" aria-hidden="true">⋯</span>
-        </button>
-      )}
-      <div className="context-dock">
+      <div className="context-dock" style={dockStyle}>
         {showHint && (
           <button type="button" className="dock-hint" onClick={() => { setHintState(null); setOpen(true); }}>
             {t(`dock.hint.${state}`)}
@@ -315,20 +551,20 @@ export default function ContextDock({ editor, ctx, onOpenCsvWizard, disabled = f
         <button
           ref={(el) => setBtnEl(el)}
           type="button"
-          className="context-dock-btn"
+          className={`context-dock-btn${dragPos ? ' dragging' : ''}`}
           title={t('dock.label')}
           aria-label={t('dock.label')}
           aria-haspopup="menu"
           aria-expanded={open}
-          onClick={() => setOpen((v) => !v)}
+          style={{ touchAction: 'none' }}
+          onPointerDown={onDockPointerDown}
+          onClick={onDockClick}
+          onDoubleClick={onDockDoubleClick}
         >
           <Icon size={22} />
         </button>
       </div>
       <Popover anchorEl={btnEl} open={open} onClose={() => setOpen(false)} align="end" placement="top" className="dock-popover">
-        {popoverBody}
-      </Popover>
-      <Popover anchorEl={gutterEl} open={gutterOpen} onClose={() => setGutterOpen(false)} align="start" placement="bottom" className="dock-popover dock-gutter-popover">
         {popoverBody}
       </Popover>
     </>

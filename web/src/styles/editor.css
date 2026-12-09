@@ -8,6 +8,10 @@
   /* inline-start lane reserved for the block edge-tab (ContextDock) */
   padding: 14px 20px 28px;
   padding-inline-start: 44px;
+  /* Bottom reserve: the last line must always scroll clear of the floating
+     dock button. --dock-scroll-pad is boosted by App while the keyboard is
+     open so the caret line can rise near the top of the shrunken pane. */
+  padding-bottom: var(--dock-scroll-pad, 0px);
   outline: none;
   font-size: 15px;
   line-height: 1.62;
@@ -28,7 +32,7 @@
 /* Tap target: the surface fills the pane so empty space below the text is
    clickable (and focuses the doc end via App's pane handler). Scoped to the
    editor surface only — the pane also holds the hint strip and overlays. */
-.editor-pane { display: flex; flex-direction: column; }
+.editor-pane { display: flex; flex-direction: column; position: relative; scroll-padding-bottom: calc(72px + var(--dock-scroll-pad, 0px)); }
 .editor-pane .editor-surface { flex: 1 0 auto; display: flex; flex-direction: column; }
 .editor-pane .editor-surface .ProseMirror { flex: 1; }
 

@@ -29,7 +29,6 @@ const CsvWizard = lazy(() => import('./components/CsvWizard.jsx'));
 const Preview = lazy(() => import('./components/Preview.jsx'));
 const Settings = lazy(() => import('./components/Settings.jsx'));
 import { ToastProvider, useToast } from './components/Toast.jsx';
-import Toolbar from './components/Toolbar.jsx';
 import useTfrEditor from './components/useTfrEditor.js';
 import { lookupUpload, resolveUpload } from './editor/uploads.js';
 import { fileToBase64, stripLocalMedia } from './editor/draft.js';
@@ -188,6 +187,37 @@ function Shell({ lang, onLangChange }) {
   useEffect(() => {
     localStorage.setItem(RTL_KEY, isRtl ? '1' : '0');
   }, [isRtl]);
+
+  // Keyboard-open: boost the editor's bottom scroll reserve so the caret
+  // line can rise near the top of the shrunken pane instead of hiding
+  // under the floating dock button. `visualViewport` height drops when
+  // the software keyboard opens (same pattern as Sheet.jsx).
+  useEffect(() => {
+    const pane = () => document.querySelector('.editor-pane');
+    let base = 0;
+    const measure = () => {
+      const el = pane();
+      if (!el) return;
+      base = el.getBoundingClientRect().height;
+    };
+    const sync = () => {
+      const el = pane();
+      const vv = window.visualViewport;
+      if (!el || !vv) return;
+      const kbOpen = vv.height < base - 120;
+      el.style.setProperty('--dock-scroll-pad', kbOpen ? '45%' : '0px');
+    };
+    measure();
+    const onResize = () => { measure(); sync(); };
+    window.addEventListener('resize', onResize);
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', sync);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      if (window.visualViewport) window.visualViewport.removeEventListener('resize', sync);
+      const el = pane();
+      if (el) el.style.removeProperty('--dock-scroll-pad');
+    };
+  }, []);
 
   const dirty = html !== savedHtml;
   useEffect(() => {
@@ -737,7 +767,23 @@ function Shell({ lang, onLangChange }) {
           <EditorContent editor={editor} className="editor-surface" />
           <SelectionBubble editor={editor} ctx={ctx} suppress={!focusMode && a11y.dockEnabled !== false && (dockState === 'selection' || dockState === 'table')} />
           {!focusMode && a11y.dockEnabled !== false && (
-            <ContextDock editor={editor} ctx={ctx} onOpenCsvWizard={() => setCsvOpen(true)} onStateChange={setDockState} />
+            <ContextDock
+              editor={editor}
+              ctx={ctx}
+              onOpenCsvWizard={() => setCsvOpen(true)}
+              onStateChange={setDockState}
+              onOpenTools={() => setToolsOpen(true)}
+              onTogglePreview={() => setPreviewOpen((v) => !v)}
+              previewOpen={previewOpen}
+              onToggleOutline={() => setOutlineOpen((v) => !v)}
+              outlineOpen={outlineOpen}
+              onToggleFocus={() => setFocusMode(true)}
+              isRtl={isRtl}
+              onToggleRtl={toggleRtl}
+              onSaveDraft={() => saveDraft()}
+              dirty={dirty && charCount > 0}
+              saving={savingDraft}
+            />
           )}
         </div>
         {previewOpen && !focusMode && (
@@ -777,8 +823,6 @@ function Shell({ lang, onLangChange }) {
           </div>
         )}
       </main>
-
-      {!focusMode && <Toolbar editor={editor} ctx={ctx} />}
 
       {!focusMode && (
         <BottomBar

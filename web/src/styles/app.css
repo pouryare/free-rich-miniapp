@@ -649,9 +649,12 @@ body.a11y-reduced-motion * { transition: none !important; animation: none !impor
   body.a11y-reduced-motion .sheet-panel { transition: none !important; }
 }
 
-/* ── wave 5 Phase 3: context dock ── */
-.context-dock { position: fixed; inset-inline-end: 12px; bottom: calc(144px + env(safe-area-inset-bottom, 0px)); z-index: 55; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
-.context-dock-btn { width: 48px; height: 48px; border-radius: 50%; border: 1px solid rgba(128,128,128,.4); background: var(--bg, #1c1c1e); color: inherit; display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
+/* ── wave 5 Phase 3: context dock (wave 7: pane-anchored, draggable) ──
+   Anchored to .editor-pane (position:relative), never the viewport, so the
+   keyboard opening can never strand the button over the text. */
+.context-dock { position: absolute; z-index: 55; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.context-dock-btn { width: 48px; height: 48px; border-radius: 50%; border: 1px solid rgba(128,128,128,.4); background: var(--bg, #1c1c1e); color: inherit; display: flex; align-items: center; justify-content: center; cursor: grab; box-shadow: 0 6px 20px rgba(0,0,0,.4); touch-action: none; }
+.context-dock-btn.dragging { cursor: grabbing; opacity: .85; }
 .context-dock-btn:hover { background: rgba(128,128,128,.18); }
 .dock-hint { max-width: 220px; padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(128,128,128,.35); background: var(--menu, #2c2c2e); color: inherit; font-size: 12px; cursor: pointer; text-align: start; }
 .dock-popover { min-width: 220px; max-width: calc(100vw - 16px); }
@@ -661,19 +664,21 @@ body.a11y-reduced-motion * { transition: none !important; animation: none !impor
 .dock-link-row { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 2px; }
 .dock-pin-hint { font-size: 11px; opacity: .7; padding: 0 8px 4px; }
 .sb-btn.pinned { box-shadow: inset 0 -2px 0 var(--accent, #2f81f7); }
-/* Edge-tab: flush to the editor's inline-start edge, rides the caret line;
-   the lane is reserved by the editor padding so it never covers text. */
-.block-gutter-handle { position: fixed; inset-inline-start: 0; z-index: 40; width: 36px; height: 28px; border: 1px solid rgba(128,128,128,.35); border-inline-start: none; border-radius: 0 9px 9px 0; background: var(--bg, #1c1c1e); color: inherit; display: flex; align-items: center; justify-content: center; gap: 1px; cursor: pointer; opacity: .85; }
-.block-gutter-handle:hover { opacity: 1; }
-.block-gutter-dots { font-size: 14px; line-height: 1; margin-inline-start: -2px; }
-.dock-gutter-popover { margin-inline-start: 36px; }
-/* Send-mode pill in the old trash slot: trash sits right of it, before send.
-   It may shrink (label ellipsizes) — the round buttons must stay round. */
-.bb-mode-btn-right { margin-inline-start: auto; }
-.bb-mode-btn > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* wave 7: gutter edge-tab removed — the dock button replaces it. */
+.dock-dirty-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--danger); display: inline-block; margin-inline-start: 2px; vertical-align: middle; }
+/* Send pill (wave 7): mode label + chevron merged into the send button.
+   Tap the label/icon to send; tap the chevron for the mode menu. */
+.bb-send-pill { display: inline-flex; align-items: stretch; flex: none; height: 56px; border-radius: 28px; background: var(--send); color: #fff; overflow: hidden; }
+.bb-send-main { display: inline-flex; align-items: center; gap: 8px; min-width: 0; border: 0; background: transparent; color: inherit; padding: 0 6px 0 18px; font-size: 15px; font-weight: 600; cursor: pointer; }
+.bb-send-main:hover:not(:disabled) { background: var(--send-hover); }
+.bb-send-main:active:not(:disabled) { transform: scale(.98); }
+.bb-send-main:disabled { opacity: .45; cursor: not-allowed; }
+.bb-send-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bb-send-mode { display: inline-flex; align-items: center; justify-content: center; width: 38px; border: 0; border-inline-start: 1px solid rgba(255,255,255,.35); background: transparent; color: inherit; cursor: pointer; }
+.bb-send-mode:hover:not(:disabled) { background: var(--send-hover); }
+.bb-send-mode:disabled { opacity: .45; cursor: not-allowed; }
 @media (pointer: coarse) {
   .sb-btn, .tb-btn, .dock-chip, .context-dock-btn { min-width: 40px; min-height: 40px; }
 }
 body.a11y-large-targets .context-dock-btn { min-width: 56px; min-height: 56px; }
-body.dock-popover-open .tfr-toolbar { display: none; }
 body.dock-owns-bubble .selection-bubble { display: none !important; }

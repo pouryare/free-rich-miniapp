@@ -1,12 +1,13 @@
 /**
- * BottomBar — the composer footer from the reference UI:
+ * BottomBar — the composer footer (wave 7: two controls only):
  *
- *   ( ✦A )                        1 234 / 32 768   ( 🗑 )  ( ➤ )
+ *   [1 234 / 32 768]                 ( 🗑 )  [ Send rich message ▾ ➤ ]
  *
- * The wand opens the insert palette, the trash clears the message and the
- * salmon circle sends. The mode pill sits in the middle-right; tapping it
- * (or long-pressing the send button, or right-clicking it) opens the
- * send-mode menu — rich message, draft or edit.
+ * The trash clears the message. The wide send pill sends in the current
+ * mode; its chevron half (or long-press / right-click) opens the send-mode
+ * menu — rich message, draft or edit, plus schedule and presets. The insert
+ * palette wand moved out: the floating context dock is now the single
+ * formatting surface, and its empty-state menu covers inserts.
  *
  * @module components/BottomBar
  */
@@ -14,10 +15,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Popover from './Popover.jsx';
 import Sheet from './Sheet.jsx';
-import InsertPalette from './InsertPalette.jsx';
 import { MAX_CHARS } from '../lib/constants.js';
-import { CheckIcon, ChevronDownIcon, CloudIcon, PencilIcon, SendIcon, TrashIcon, WandIcon } from './Icons.jsx';
-import { isActionEnabled } from '../editor/editor-actions.js';
+import { CheckIcon, ChevronDownIcon, CloudIcon, PencilIcon, SendIcon, TrashIcon } from './Icons.jsx';
 import { createPresetStore, listPresets } from '../editor/presets.js';
 import { useI18n } from '../i18n/index.js';
 
@@ -44,10 +43,7 @@ const LONG_PRESS_MS = 500;
  * }} props
  */
 export default function BottomBar({
-  editor,
-  ctx,
   charCount,
-  stats,
   usage,
   mode,
   onModeChange,
@@ -56,17 +52,14 @@ export default function BottomBar({
   onClear,
   onOpenSchedule,
   onApplyPreset,
-  onPaletteRef,
 }) {
   const { t } = useI18n();
-  const [paletteOpen, setPaletteOpen] = useState(false);
   const [sendMenuOpen, setSendMenuOpen] = useState(false);
   const [sendMenuAsSheet, setSendMenuAsSheet] = useState(false);
   const openSendMenu = useCallback(() => {
     setSendMenuAsSheet(typeof window !== 'undefined' && window.innerWidth <= 640);
     setSendMenuOpen(true);
   }, []);
-  const wandRef = useRef(null);
   const sendRef = useRef(null);
   const longPressTimerRef = useRef(null);
   const longPressedRef = useRef(false);
@@ -97,26 +90,6 @@ export default function BottomBar({
     }
     onSend();
   }, [onSend]);
-
-  const runAction = useCallback(
-    (action) => {
-      setPaletteOpen(false);
-      if (!editor) return;
-      // A table cell takes plain text only.
-      if (!isActionEnabled(action, editor)) {
-        ctx.notify('toast.tableCellPlainText', 'info');
-        return;
-      }
-      Promise.resolve(action.run(editor, ctx)).catch(() =>
-        ctx.notify('toast.networkError', 'error'),
-      );
-    },
-    [editor, ctx],
-  );
-
-  useEffect(() => {
-    if (onPaletteRef) onPaletteRef(() => setPaletteOpen(true));
-  }, [onPaletteRef]);
 
   const over = usage ? !!usage.over : charCount > MAX_CHARS;
   const modeLabel = MODES.find((m) => m.id === mode);
@@ -183,17 +156,6 @@ export default function BottomBar({
 
   return (
     <div className="bottombar">
-      <button
-        ref={wandRef}
-        type="button"
-        className={`bb-btn${paletteOpen ? ' active' : ''}`}
-        title={t('bottom.palette')}
-        aria-label={t('bottom.palette')}
-        onClick={() => setPaletteOpen((v) => !v)}
-      >
-        <WandIcon size={20} />
-      </button>
-
       <div className="bb-spacer">
         {/* Plain counter intentionally absent: the chars meter below shows
             value + progress bar once usage crosses 80% (see limitUsage). */}
@@ -226,20 +188,6 @@ export default function BottomBar({
 
       <button
         type="button"
-        className="bb-mode-btn bb-mode-btn-right"
-        aria-haspopup="menu"
-        aria-expanded={sendMenuOpen}
-        aria-label={t('send.chooseMode')}
-        title={t('send.chooseMode')}
-        onClick={() => (sendMenuOpen ? setSendMenuOpen(false) : openSendMenu())}
-      >
-        {modeLabel.Icon && <modeLabel.Icon size={14} />}
-        <span>{t(modeLabel.i18nKey)}</span>
-        <ChevronDownIcon size={14} />
-      </button>
-
-      <button
-        type="button"
         className="bb-btn"
         title={t('bottom.clear')}
         aria-label={t('bottom.clear')}
@@ -248,36 +196,40 @@ export default function BottomBar({
         <TrashIcon size={20} />
       </button>
 
-      <button
-        ref={sendRef}
-        type="button"
-        className="bb-send"
-        title={`${t('bottom.send')} — Ctrl+Enter`}
-        aria-label={t('bottom.send')}
-        disabled={sending || over}
-        onClick={onSendClick}
-        onPointerDown={onSendPointerDown}
-        onPointerUp={clearLongPress}
-        onPointerLeave={clearLongPress}
-        onPointerCancel={clearLongPress}
-        onContextMenu={(event) => {
-          event.preventDefault();
-          openSendMenu();
-        }}
-      >
-        <SendIcon size={21} />
-      </button>
-
-      <Popover
-        open={paletteOpen}
-        anchorEl={wandRef.current}
-        align="start"
-        placement="top"
-        onClose={() => setPaletteOpen(false)}
-        className="popover-palette"
-      >
-        <InsertPalette editor={editor} onRun={runAction} />
-      </Popover>
+      <div className="bb-send-pill" ref={sendRef}>
+        <button
+          type="button"
+          className="bb-send-main"
+          title={`${t('bottom.send')} — Ctrl+Enter`}
+          aria-label={t('bottom.send')}
+          disabled={sending || over}
+          onClick={onSendClick}
+          onPointerDown={onSendPointerDown}
+          onPointerUp={clearLongPress}
+          onPointerLeave={clearLongPress}
+          onPointerCancel={clearLongPress}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            openSendMenu();
+          }}
+        >
+          {modeLabel.Icon && <modeLabel.Icon size={15} />}
+          <span className="bb-send-label">{t(modeLabel.i18nKey)}</span>
+          <SendIcon size={19} />
+        </button>
+        <button
+          type="button"
+          className="bb-send-mode"
+          aria-haspopup="menu"
+          aria-expanded={sendMenuOpen}
+          aria-label={t('send.chooseMode')}
+          title={t('send.chooseMode')}
+          disabled={sending}
+          onClick={() => (sendMenuOpen ? setSendMenuOpen(false) : openSendMenu())}
+        >
+          <ChevronDownIcon size={16} />
+        </button>
+      </div>
 
       {sendMenuAsSheet ? (
         <Sheet open={sendMenuOpen} onClose={() => setSendMenuOpen(false)} title={t('send.menuTitle')}>
