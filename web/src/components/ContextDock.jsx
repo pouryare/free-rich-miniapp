@@ -43,6 +43,8 @@ import {
   FORMULA_ACTION,
   LINK_ACTION,
   EXTRA_ACTIONS,
+  REDO_ACTION,
+  UNDO_ACTION,
   filterActions,
   insertFormula,
   insertLink,
@@ -411,7 +413,7 @@ export default function ContextDock({
   const allSearchableActions = () => {
     const seen = new Set();
     const out = [];
-    const pool = [...stateActions(), ...flatTextStyles(), ...LIST_ACTIONS, ...TABLE_ACTIONS,
+    const pool = [UNDO_ACTION, REDO_ACTION, ...stateActions(), ...flatTextStyles(), ...LIST_ACTIONS, ...TABLE_ACTIONS,
       ...TABLE_MATH_ACTIONS, ...MEDIA_ACTIONS, FORMULA_ACTION, LINK_ACTION, ...EXTRA_ACTIONS];
     for (const a of pool) {
       if (!a || seen.has(a.id)) continue;

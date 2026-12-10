@@ -40,6 +40,8 @@ import {
   MapIcon,
   MathInlineIcon,
   OrderedListIcon,
+  RedoIcon,
+  UndoIcon,
   ParagraphIcon,
   PullQuoteIcon,
   QuoteIcon,
@@ -829,6 +831,20 @@ export const EXTRA_ACTIONS = [
 ];
 
 /* ═════════════════════════ Palette helpers ═════════════════════════ */
+
+export const REDO_ACTION = {
+  id: 'redo',
+  i18nKey: 'toolbar.redo',
+  icon: RedoIcon,
+  run: (editor) => chain(editor).redo().run(),
+};
+
+export const UNDO_ACTION = {
+  id: 'undo',
+  i18nKey: 'toolbar.undo',
+  icon: UndoIcon,
+  run: (editor) => chain(editor).undo().run(),
+};
 
 /**
  * Flat list of every action, used by the insert palette (the wand button).
