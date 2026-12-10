@@ -7,7 +7,9 @@
  * block conversions for a caret, table ops in a cell, caption ops on media,
  * link ops inside a link — plus undo/redo, the direct table/link/formula
  * actions the old toolbar owned, and the layout tools (preview, outline,
- * focus, RTL, save) that used to live in the header. Everything runs through
+ * focus, save) that used to live in the header. A search field at the top
+ * of the popover (Wave 11) filters every registry action by its translated
+ * label. Everything runs through
  * the shared action registry (editor-actions.js) — this component only picks
  * *which* actions show. The old toolbar row is gone; this is now the only
  * formatting surface besides the transient selection bubble.
@@ -41,6 +43,7 @@ import {
   FORMULA_ACTION,
   LINK_ACTION,
   EXTRA_ACTIONS,
+  filterActions,
   insertFormula,
   insertLink,
   insertTable,
@@ -56,7 +59,6 @@ import {
   ParagraphIcon,
   PreviewIcon,
   RedoIcon,
-  RtlIcon,
   SaveIcon,
   TableIcon,
   TextStyleIcon,
@@ -195,8 +197,6 @@ export function snapFromPoint(point, paneRect, circle) {
  *   onToggleOutline?: () => void,
  *   outlineOpen?: boolean,
  *   onToggleFocus?: () => void,
- *   isRtl?: boolean,
- *   onToggleRtl?: () => void,
  *   onSaveDraft?: () => void,
  *   dirty?: boolean,
  *   saving?: boolean,
@@ -214,8 +214,6 @@ export default function ContextDock({
   onToggleOutline,
   outlineOpen = false,
   onToggleFocus,
-  isRtl = false,
-  onToggleRtl,
   onSaveDraft,
   dirty = false,
   saving = false,
@@ -223,6 +221,7 @@ export default function ContextDock({
   const { t } = useI18n();
   const [state, setState] = useState(() => detectContext(editor));
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
   const [pins, setPins] = useState(loadPins);
   const [hintState, setHintState] = useState(null);
   const [pinHint, setPinHint] = useState(() => {
@@ -399,7 +398,6 @@ export default function ContextDock({
     onTogglePreview && { key: 'preview', Icon: PreviewIcon, label: t('titlebar.preview'), active: previewOpen, onClick: () => onTogglePreview() },
     onToggleOutline && { key: 'outline', Icon: OutlineIcon, label: t('outline.title'), active: outlineOpen, onClick: () => onToggleOutline() },
     onToggleFocus && { key: 'focus', Icon: FocusIcon, label: t('focus.enter'), active: false, onClick: () => { setOpen(false); onToggleFocus(); } },
-    onToggleRtl && { key: 'rtl', Icon: RtlIcon, label: t('block.rtl'), active: isRtl, onClick: () => onToggleRtl() },
   ].filter(Boolean);
 
   // ── per-state action lists, straight from the shared registry ──
@@ -408,6 +406,20 @@ export default function ContextDock({
   const blockOps = ['duplicateBlock', 'moveBlockUp', 'moveBlockDown', 'deleteBlock']
     .map((id) => EXTRA_ACTIONS.find((a) => a.id === id))
     .filter(Boolean);
+
+  // Wave 11 search: every registry action, headings flattened, de-duplicated.
+  const allSearchableActions = () => {
+    const seen = new Set();
+    const out = [];
+    const pool = [...stateActions(), ...flatTextStyles(), ...LIST_ACTIONS, ...TABLE_ACTIONS,
+      ...TABLE_MATH_ACTIONS, ...MEDIA_ACTIONS, FORMULA_ACTION, LINK_ACTION, ...EXTRA_ACTIONS];
+    for (const a of pool) {
+      if (!a || seen.has(a.id)) continue;
+      seen.add(a.id);
+      out.push(a);
+    }
+    return out;
+  };
 
   const stateActions = () => {
     switch (state) {
@@ -455,6 +467,24 @@ export default function ContextDock({
   const popoverBody = (
     <>
       <div className="dock-head">{t(`dock.${state}`)}</div>
+      <div className="dock-search">
+        <input
+          type="search"
+          className="dock-search-input"
+          value={query}
+          placeholder={t('dock.searchPlaceholder')}
+          aria-label={t('dock.searchPlaceholder')}
+          onChange={(e) => setQuery(e.target.value)}
+          onPointerDown={(e) => e.stopPropagation()}
+        />
+      </div>
+      {query ? (
+        <>
+          {filterActions(allSearchableActions(), query, t).length > 0
+            ? chipRow(filterActions(allSearchableActions(), query, t), 'search', { onAction: runAndClose })
+            : <div className="dock-pin-hint">{t('dock.noResults')}</div>}
+        </>
+      ) : (<>
       {pinHint && <div className="dock-pin-hint">{t('dock.pinHint')}</div>}
       <div className="sb-row dock-history">
         <button
@@ -614,6 +644,7 @@ export default function ContextDock({
           </button>
         </div>
       )}
+      </>)}
     </>
   );
 

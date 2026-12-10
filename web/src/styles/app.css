@@ -674,6 +674,8 @@ body.a11y-reduced-motion * { transition: none !important; animation: none !impor
 /* Out of flow: the hint must never widen the dock column or move the circle. */
 .dock-hint { position: absolute; bottom: calc(100% + 8px); inset-inline-end: 0; max-width: 220px; padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(128,128,128,.35); background: var(--menu, #2c2c2e); color: inherit; font-size: 12px; cursor: pointer; text-align: start; white-space: nowrap; }
 .dock-popover { min-width: 220px; max-width: calc(100vw - 16px); }
+.dock-search { padding: 2px 8px 6px; }
+.dock-search-input { width: 100%; padding: 7px 10px; border: 1px solid rgba(128,128,128,.35); border-radius: 8px; background: transparent; color: inherit; font-size: 13px; }
 .dock-popover .sb-row { flex-wrap: wrap; overflow-x: visible; }
 .dock-head { font-weight: 700; font-size: 13px; padding: 4px 8px 6px; }
 .dock-section { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; opacity: .7; padding: 2px 8px; }

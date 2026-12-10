@@ -272,27 +272,6 @@ export const TABLE_ACTIONS = [
     run: (editor) => chain(editor).toggleHeaderRow().run(),
   },
   {
-    id: 'alignLeft',
-    i18nKey: 'table.alignLeft',
-    icon: TableIcon,
-    allowInTableCell: true,
-    run: (editor) => chain(editor).setCellAttribute('text-align', 'left').run(),
-  },
-  {
-    id: 'alignCenter',
-    i18nKey: 'table.alignCenter',
-    icon: TableIcon,
-    allowInTableCell: true,
-    run: (editor) => chain(editor).setCellAttribute('text-align', 'center').run(),
-  },
-  {
-    id: 'alignRight',
-    i18nKey: 'table.alignRight',
-    icon: TableIcon,
-    allowInTableCell: true,
-    run: (editor) => chain(editor).setCellAttribute('text-align', 'right').run(),
-  },
-  {
     id: 'addRow',
     i18nKey: 'table.addRow',
     icon: TableIcon,

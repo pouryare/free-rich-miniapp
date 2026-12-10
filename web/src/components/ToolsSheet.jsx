@@ -194,7 +194,6 @@ export default function ToolsSheet({
       name,
       chatId: destination.chatId || '',
       mode: destination.mode || 'rich',
-      rtl: !!destination.rtl,
       businessConnectionId: destination.businessConnectionId || '',
     });
     setPresetDraftName('');

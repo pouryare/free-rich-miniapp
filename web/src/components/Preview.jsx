@@ -353,9 +353,9 @@ function renderBlock(block, index) {
 }
 
 /**
- * @param {{ html: string, isRtl: boolean, onClose: () => void }} props
+ * @param {{ html: string, onClose: () => void }} props
  */
-export default function Preview({ html, isRtl, onClose }) {
+export default function Preview({ html, onClose }) {
   const { t } = useI18n();
   const [frame, setFrame] = useState('phone');
   const [previewDark, setPreviewDark] = useState(true);
@@ -406,7 +406,7 @@ export default function Preview({ html, isRtl, onClose }) {
         {blocks.length === 0 ? (
           <p className="preview-empty">{t('preview.empty')}</p>
         ) : (
-          <div className="bubble" dir={isRtl ? 'rtl' : 'ltr'}>
+          <div className="bubble">
             {blocks.map(renderBlock)}
           </div>
         )}

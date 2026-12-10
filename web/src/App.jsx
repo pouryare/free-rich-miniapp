@@ -54,7 +54,6 @@ import { createSnapshotStore, snapshotHtml } from './editor/snapshots.js';
 
 const THEME_KEY = 'tfr-theme';
 const LANG_KEY = 'tfr-lang';
-const RTL_KEY = 'tfr-rtl';
 
 function Shell({ lang, onLangChange }) {
   const { t, dir } = useI18n();
@@ -92,7 +91,6 @@ function Shell({ lang, onLangChange }) {
   const [settings, setSettings] = useState({ chatId: '', editId: '', businessConnectionId: '', lang });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
-  const [isRtl, setIsRtl] = useState(() => localStorage.getItem(RTL_KEY) === '1');
   const [html, setHtml] = useState('');
   const [charCount, setCharCount] = useState(0);
   const [mode, setMode] = useState('rich');
@@ -184,10 +182,6 @@ function Shell({ lang, onLangChange }) {
     document.documentElement.dir = dir;
   }, [lang, dir]);
 
-  useEffect(() => {
-    localStorage.setItem(RTL_KEY, isRtl ? '1' : '0');
-  }, [isRtl]);
-
   // Keyboard-open: boost the editor's bottom scroll reserve so the caret
   // line can rise near the top of the shrunken pane instead of hiding
   // under the floating dock button. `visualViewport` height drops when
@@ -232,9 +226,8 @@ function Shell({ lang, onLangChange }) {
       editId: s.editId || '',
       businessConnectionId: s.businessConnectionId || '',
       lang: s.lang || lang,
-      rtl: isRtl,
     }),
-    [lang, isRtl],
+    [lang],
   );
 
   // Restore the saved draft and preferences once the editor exists.
@@ -360,13 +353,12 @@ function Shell({ lang, onLangChange }) {
     const res = await callEndpoint('scheduleSend', {
       html: message.html,
       chatId: settings.chatId || undefined,
-      isRtl,
       runAt: runAtSeconds,
       idempotencyKey,
     });
     if (res.ok) { notify('toast.sent', 'success'); loadScheduled(); }
     else toast(tRef.current(humanErrorKey(res.description)), 'error');
-  }, [editor, settings.chatId, isRtl, notify, toast, loadScheduled]);
+  }, [editor, settings.chatId, notify, toast, loadScheduled]);
 
   const handleCancelScheduled = useCallback(async (item) => {
     const res = await callEndpoint('cancelScheduled', { id: item.id });
@@ -379,9 +371,6 @@ function Shell({ lang, onLangChange }) {
   const applyPreset = useCallback((preset) => {
     setSettings((prev) => ({ ...prev, chatId: preset.chatId || '', businessConnectionId: preset.businessConnectionId || '' }));
     if (preset.mode) setMode(preset.mode);
-    const nextRtl = !!preset.rtl;
-    setIsRtl(nextRtl);
-    try { localStorage.setItem(RTL_KEY, nextRtl ? '1' : '0'); } catch {}
     notify('toast.settingsSaved', 'success');
   }, [notify]);
 
@@ -389,13 +378,6 @@ function Shell({ lang, onLangChange }) {
     localStorage.setItem('tfr-hints-seen', '1');
     setShowHints(false);
   }, []);
-
-  const toggleRtl = useCallback(() => {
-    setIsRtl((prev) => {
-      notify(prev ? 'toast.rtlOff' : 'toast.rtlOn');
-      return !prev;
-    });
-  }, [notify]);
 
   // Tap/click on empty editor space (below/beside the text) puts the caret
   // at the end of the doc — the whole pane is the target, not just the text.
@@ -597,7 +579,6 @@ function Shell({ lang, onLangChange }) {
           chatId,
           mode,
           messageId: mode === 'edit' ? settings.editId : undefined,
-          isRtl,
           uploads,
         });
         lastPayloadRef.current = { html: message.html, chatId, mode };
@@ -634,7 +615,7 @@ function Shell({ lang, onLangChange }) {
         } else {
           const errorKey = humanErrorKey(result.description);
           const canRetry = isRetryable(result.description);
-          if (canRetry) enqueueOutbox({ name: 'sendRich', input: { html: message.html, chatId, mode, messageId: mode === 'edit' ? settings.editId : undefined, isRtl, uploads } });
+          if (canRetry) enqueueOutbox({ name: 'sendRich', input: { html: message.html, chatId, mode, messageId: mode === 'edit' ? settings.editId : undefined, uploads } });
           toast(tRef.current(errorKey), 'error', canRetry ? {
             duration: 8000,
             actionLabel: tRef.current('toast.retry'),
@@ -649,7 +630,7 @@ function Shell({ lang, onLangChange }) {
     }
     sendInFlightRef.current = false;
     setSending(false);
-  }, [settings, html, mode, isRtl, notify, toast, askText, confirm, editor]);
+  }, [settings, html, mode, notify, toast, askText, confirm, editor]);
   handleSendRef.current = handleSend;
 
   const outline = useMemo(() => extractOutline(html), [html]);
@@ -725,7 +706,6 @@ function Shell({ lang, onLangChange }) {
       {!focusMode && (
         <Header
           previewOpen={previewOpen}
-          isRtl={isRtl}
           dirty={dirty && charCount > 0}
           saving={savingDraft}
           savedAt={savedAt}
@@ -735,7 +715,6 @@ function Shell({ lang, onLangChange }) {
           onToggleFocus={() => setFocusMode(true)}
           onOpenTools={() => setToolsOpen(true)}
           onSaveDraft={() => saveDraft()}
-          onToggleRtl={toggleRtl}
           onTogglePreview={() => setPreviewOpen((v) => !v)}
           onOpenSettings={() => setSettingsOpen(true)}
         />
@@ -755,7 +734,7 @@ function Shell({ lang, onLangChange }) {
       )}
 
       <main className={`workspace${previewOpen ? ' with-preview' : ''}${focusMode ? ' focus-mode' : ''}${blurred ? ' privacy-blurred' : ''}`}>
-        <div className="editor-pane" dir={isRtl ? 'rtl' : 'ltr'} onClick={handlePaneClick}>
+        <div className="editor-pane" onClick={handlePaneClick}>
           {showHints && charCount === 0 && (
             <div className="hint-strip">
               <span>{t('hints.wand')}</span>
@@ -778,8 +757,6 @@ function Shell({ lang, onLangChange }) {
               onToggleOutline={() => setOutlineOpen((v) => !v)}
               outlineOpen={outlineOpen}
               onToggleFocus={() => setFocusMode(true)}
-              isRtl={isRtl}
-              onToggleRtl={toggleRtl}
               onSaveDraft={() => saveDraft()}
               dirty={dirty && charCount > 0}
               saving={savingDraft}
@@ -788,7 +765,7 @@ function Shell({ lang, onLangChange }) {
         </div>
         {previewOpen && !focusMode && (
           <Suspense fallback={null}>
-            <Preview html={html} isRtl={isRtl} onClose={() => setPreviewOpen(false)} />
+            <Preview html={html} onClose={() => setPreviewOpen(false)} />
           </Suspense>
         )}
         {outlineOpen && (
@@ -864,7 +841,7 @@ function Shell({ lang, onLangChange }) {
           else toast(tRef.current(humanErrorKey(res.description)), 'error');
         }}
         onLoadLibrary={(item) => { if (editor) { editor.commands.setContent(item.html, true); setSavedHtml(editor.getHTML()); } }}
-        destination={{ chatId: settings.chatId, mode, rtl: isRtl, businessConnectionId: settings.businessConnectionId }}
+        destination={{ chatId: settings.chatId, mode, businessConnectionId: settings.businessConnectionId }}
         onApplyPreset={applyPreset}
         onDeleteLibraryItem={async (item) => {
           const res = await callEndpoint('deleteLibraryItem', { id: item.id });

@@ -5,12 +5,11 @@
  * @module components/Header
  */
 
-import { FocusIcon, OutlineIcon, PreviewIcon, RtlIcon, SaveIcon, SettingsIcon, ToolsIcon } from './Icons.jsx';
+import { FocusIcon, OutlineIcon, PreviewIcon, SaveIcon, SettingsIcon, ToolsIcon } from './Icons.jsx';
 import { useI18n } from '../i18n/index.js';
 
 export default function Header({
   previewOpen,
-  isRtl,
   dirty,
   saving,
   savedAt,
@@ -20,7 +19,6 @@ export default function Header({
   onToggleFocus,
   onOpenTools,
   onSaveDraft,
-  onToggleRtl,
   onTogglePreview,
   onOpenSettings,
 }) {
@@ -42,9 +40,6 @@ export default function Header({
         </button>
         <button type="button" className="tl-btn" title={t('tools.title')} aria-label={t('tools.title')} onClick={onOpenTools}>
           <ToolsIcon size={17} />
-        </button>
-        <button type="button" className={`tl-btn${isRtl ? ' active' : ''}`} title={t('block.rtl')} aria-label={t('block.rtl')} onClick={onToggleRtl}>
-          <RtlIcon size={17} />
         </button>
       </div>
       <div className="titlebar-drag" />

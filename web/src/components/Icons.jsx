@@ -373,14 +373,6 @@ export const PreviewIcon = (p) => (
   </Svg>
 );
 
-export const RtlIcon = (p) => (
-  <Svg {...p}>
-    <path d="M15 4H9.5a3.5 3.5 0 0 0 0 7H15" />
-    <path d="M15 4v16M18.5 4v16" />
-    <path d="M7 17.5h6M9.5 15l-2.5 2.5L9.5 20" />
-  </Svg>
-);
-
 export const SearchIcon = (p) => (
   <Svg {...p}>
     <circle cx="11" cy="11" r="6.5" />
