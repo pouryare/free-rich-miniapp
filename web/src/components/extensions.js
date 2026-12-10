@@ -691,7 +691,9 @@ export const MapBlock = Node.create({
 function trailingParagraphTr(state) {
   const { doc, schema } = state;
   const last = doc.lastChild;
-  if (!last || last.type.name !== 'codeBlock') return null;
+  // Wave 10: blockquote traps the same way code blocks did — give trailing
+  // quotes (and code blocks) a tap-out paragraph below on mobile.
+  if (!last || (last.type.name !== 'codeBlock' && last.type.name !== 'blockquote')) return null;
   if (!schema.nodes.paragraph) return null;
   return state.tr.insert(doc.content.size, schema.nodes.paragraph.create());
 }
@@ -725,11 +727,20 @@ export const CodeBlockExit = Extension.create({
       Enter: () => {
         const { selection } = this.editor.state;
         const { $from, empty } = selection;
-        if (!empty || $from.parent.type.name !== 'codeBlock') return false;
-        const text = $from.parent.textContent;
-        const atEnd = $from.pos === $from.end();
-        if (!atEnd || !(text === '' || text.endsWith('\n'))) return false;
-        return this.editor.commands.exitCode();
+        if (!empty) return false;
+        if ($from.parent.type.name === 'codeBlock') {
+          const text = $from.parent.textContent;
+          const atEnd = $from.pos === $from.end();
+          if (!atEnd || !(text === '' || text.endsWith('\n'))) return false;
+          return this.editor.commands.exitCode();
+        }
+        // Wave 10: Enter on an empty paragraph inside a blockquote exits it
+        // (liftEmptyBlock) instead of trapping the user in another quoted line.
+        if ($from.parent.type.name === 'paragraph' && $from.parent.textContent === ''
+          && $from.depth > 1 && $from.node(1)?.type.name === 'blockquote') {
+          return this.editor.commands.liftEmptyBlock();
+        }
+        return false;
       },
     };
   },

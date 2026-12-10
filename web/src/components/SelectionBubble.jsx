@@ -44,7 +44,7 @@ function blockActions() {
  */
 export const LONG_PRESS_MS = 600;
 
-export function ActionChip({ action, editor, ctx, glyph, onAction, onLongPress, pinned = false }) {
+export function ActionChip({ action, editor, ctx, glyph, onAction, onLongPress, pinned = false, showLabel = false }) {
   const { t } = useI18n();
   const Icon = action.icon;
   const active = isActionActive(action, editor, ctx);
@@ -63,7 +63,7 @@ export function ActionChip({ action, editor, ctx, glyph, onAction, onLongPress, 
   return (
     <button
       type="button"
-      className={`sb-btn${active ? ' active' : ''}${pinned ? ' pinned' : ''}`}
+      className={`sb-btn${active ? ' active' : ''}${pinned ? ' pinned' : ''}${showLabel ? ' labeled' : ''}`}
       title={t(action.i18nKey)}
       aria-label={t(action.i18nKey)}
       aria-pressed={active}
@@ -86,6 +86,7 @@ export function ActionChip({ action, editor, ctx, glyph, onAction, onLongPress, 
       }}
     >
       {glyph || (Icon ? <Icon size={16} /> : t(action.i18nKey))}
+      {showLabel && <span className="sb-label">{t(action.i18nKey)}</span>}
     </button>
   );
 }

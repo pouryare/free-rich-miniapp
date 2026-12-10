@@ -165,6 +165,24 @@ export function snapDockPos(circle, container) {
 }
 
 /**
+ * Snap from the pointer-up point (Wave 10): the drag end position can no
+ * longer be read off the circle after `dragPos` clears, because the button
+ * re-renders at its OLD snapped edge first (sometimes) and the measured rect
+ * then reports the old side. The pointer point was never moved by React.
+ * @param {{x: number, y: number}} point pointer-up client coords
+ * @param {{left: number, top: number, width: number}} paneRect
+ * @param {{size: number}} circle
+ * @returns {{side: 'start'|'end', top: number}}
+ */
+export function snapFromPoint(point, paneRect, circle) {
+  const relX = point.x - paneRect.left;
+  const relY = point.y - paneRect.top;
+  const side = relX <= paneRect.width / 2 ? 'start' : 'end';
+  const top = Math.max(0, Math.round(relY - circle.size / 2));
+  return { side, top };
+}
+
+/**
  * @param {{
  *   editor: object|null,
  *   ctx: object,
@@ -275,7 +293,7 @@ export default function ContextDock({
       if (!d.moved && Math.hypot(dx, dy) > DRAG_THRESHOLD_PX) d.moved = true;
       if (d.moved) setDragPos({ x: event.clientX, y: event.clientY });
     };
-    const onUp = () => {
+    const onUp = (event) => {
       const d = dragRef.current;
       dragRef.current = null;
       setDragPos(null);
@@ -283,7 +301,13 @@ export default function ContextDock({
       suppressClickRef.current = true;
       const pane = btnEl?.closest?.('.editor-pane');
       if (pane && btnEl) {
-        const snapped = snapDockPos(btnEl, pane);
+        // Snap from the pointer-up point, measured now — after setDragPos(null)
+        // the circle may already sit at its old edge (the Wave 10 snap-back).
+        const r = pane.getBoundingClientRect();
+        const c = btnEl.getBoundingClientRect();
+        const px = typeof event?.clientX === 'number' ? event.clientX : r.left + c.left + c.width / 2;
+        const py = typeof event?.clientY === 'number' ? event.clientY : r.top + c.top + c.height / 2;
+        const snapped = snapFromPoint({ x: px, y: py }, r, { size: c.width || 48 });
         setDockPos(snapped);
         saveDockPos(snapped);
       }
@@ -422,6 +446,7 @@ export default function ContextDock({
             onAction={extra.onAction}
             onLongPress={togglePin}
             pinned={pins.includes(a.id)}
+            showLabel
           />
         ))}
     </div>
@@ -442,6 +467,7 @@ export default function ContextDock({
           onClick={() => editor && editor.chain().focus().undo().run()}
         >
           <UndoIcon size={16} />
+          <span className="sb-label">{t('toolbar.undo')}</span>
         </button>
         <button
           type="button"
@@ -453,6 +479,7 @@ export default function ContextDock({
           onClick={() => editor && editor.chain().focus().redo().run()}
         >
           <RedoIcon size={16} />
+          <span className="sb-label">{t('toolbar.redo')}</span>
         </button>
         <span className="table-bubble-sep" />
         <button
@@ -464,6 +491,7 @@ export default function ContextDock({
           onClick={() => { direct(insertTable); setOpen(false); }}
         >
           <TableIcon size={16} />
+          <span className="sb-label">{t('toolbar.table')}</span>
         </button>
         <button
           type="button"
@@ -474,6 +502,7 @@ export default function ContextDock({
           onClick={() => { direct(insertLink); setOpen(false); }}
         >
           <LinkIcon size={16} />
+          <span className="sb-label">{t('toolbar.link')}</span>
         </button>
         <button
           type="button"
@@ -484,6 +513,7 @@ export default function ContextDock({
           onClick={() => { direct(insertFormula); setOpen(false); }}
         >
           <TextStyleIcon size={16} />
+          <span className="sb-label">{t('toolbar.formula')}</span>
         </button>
       </div>
       {layoutTools.length > 0 && (
@@ -500,6 +530,7 @@ export default function ContextDock({
               onClick={tool.onClick}
             >
               <tool.Icon size={16} />
+              <span className="sb-label">{tool.label}</span>
             </button>
           ))}
           {onSaveDraft && (
@@ -513,6 +544,7 @@ export default function ContextDock({
               onClick={() => { onSaveDraft(); }}
             >
               <SaveIcon size={16} />
+              <span className="sb-label">{t('titlebar.saveDraft')}</span>
               {dirty && <span className="dock-dirty-dot" aria-hidden="true" />}
             </button>
           )}
