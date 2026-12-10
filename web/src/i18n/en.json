@@ -335,6 +335,7 @@
   "dock.media": "Media actions",
   "dock.link": "Link actions",
   "dock.pinned": "Pinned",
+  "dock.insert": "Insert",
   "dock.searchPlaceholder": "Search actions…",
   "dock.noResults": "No matching actions",
   "dock.sectionText": "Text",

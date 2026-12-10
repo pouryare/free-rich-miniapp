@@ -8,7 +8,8 @@
  * @module components/useTfrEditor
  */
 
-import { useEditor } from '@tiptap/react';
+import { useRef } from 'react';
+import { Extension, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Underline from '@tiptap/extension-underline';
 import Placeholder from '@tiptap/extension-placeholder';
@@ -80,7 +81,7 @@ const SafeImage = Image.extend({
  */
 export default function useTfrEditor({ placeholder, onUpdate, t, onPasteRejected, ctxRef, onSlash }) {
   const editorRef = { current: null };
-  const slashRef = { current: onSlash };
+  const slashRef = useRef(onSlash);
   slashRef.current = onSlash;
   const paste = createPasteHandlers({
     getEditor: () => editorRef.current,
@@ -119,7 +120,7 @@ export default function useTfrEditor({ placeholder, onUpdate, t, onPasteRejected
       MapBlock,
       CodeBlockExit,
       AutoDir,
-      {
+      Extension.create({
         name: 'typingShortcuts',
         addProseMirrorPlugins() {
           const ed = this.editor;
@@ -127,17 +128,22 @@ export default function useTfrEditor({ placeholder, onUpdate, t, onPasteRejected
             new Plugin({
               key: typingKey,
               props: {
-                handleTextInput(view, from, to, text) {
-                  // Slash at line start opens the insert palette (consumed).
-                  if (text === '/' && slashRef.current) {
-                    const before = view.state.doc.textBefore(from, 1);
-                    const $pos = view.state.doc.resolve(from);
-                    const atLineStart = $pos.parentOffset === 0;
-                    if (atLineStart || before === '\n' || before === '') {
+                handleDOMEvents: {
+                  // ProseMirror's handleTextInput prop never fired in the
+                  // browser build, so intercept beforeinput at the DOM level:
+                  // '/' at line start opens the palette and is consumed.
+                  beforeinput(view, event) {
+                    if (event.data !== '/' || !slashRef.current) return false;
+                    const { from } = view.state.selection;
+                    if (view.state.doc.resolve(from).parentOffset === 0) {
+                      event.preventDefault();
                       slashRef.current(ed);
                       return true;
                     }
-                  }
+                    return false;
+                  },
+                },
+                handleTextInput(view, from, to, text) {
                   const $from = view.state.doc.resolve(from);
                   const blockStart = $from.start($from.depth);
                   const beforeText = view.state.doc.textBetween(blockStart, from, '\n');
@@ -159,7 +165,7 @@ export default function useTfrEditor({ placeholder, onUpdate, t, onPasteRejected
             }),
           ];
         },
-      },
+      }),
     ],
     content: '',
     autofocus: true,

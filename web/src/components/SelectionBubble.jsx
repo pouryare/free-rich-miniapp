@@ -44,7 +44,7 @@ function blockActions() {
  */
 export const LONG_PRESS_MS = 600;
 
-export function ActionChip({ action, editor, ctx, glyph, onAction, onLongPress, pinned = false, showLabel = false }) {
+export function ActionChip({ action, editor, ctx, glyph, onAction, onLongPress, onRestore, pinned = false, showLabel = false }) {
   const { t } = useI18n();
   const Icon = action.icon;
   const active = isActionActive(action, editor, ctx);
@@ -56,6 +56,7 @@ export function ActionChip({ action, editor, ctx, glyph, onAction, onLongPress, 
   };
 
   const run = () => {
+    if (onRestore) onRestore();
     Promise.resolve(action.run(editor, ctx)).catch(() => ctx.notify('toast.networkError', 'error'));
     if (onAction) onAction(action);
   };
@@ -92,7 +93,7 @@ export function ActionChip({ action, editor, ctx, glyph, onAction, onLongPress, 
 }
 
 /** The mark chips shared by the selection bubble and the context dock. */
-export function MarkChips({ editor, ctx, onAction, onLongPress, pins }) {
+export function MarkChips({ editor, ctx, onAction, onLongPress, onRestore, pins }) {
   const { t } = useI18n();
   if (!editor) return null;
   const marks = [...FORMAT_ACTIONS, ...(CODE_ACTION ? [CODE_ACTION] : [])];
@@ -106,7 +107,7 @@ export function MarkChips({ editor, ctx, onAction, onLongPress, pins }) {
   return (
     <>
       {marks.map((action) => (
-        <ActionChip key={action.id} action={action} editor={editor} ctx={ctx} glyph={glyphs[action.id]} onAction={onAction} onLongPress={onLongPress} pinned={!!(pins && pins.includes(action.id))} />
+        <ActionChip key={action.id} action={action} editor={editor} ctx={ctx} glyph={glyphs[action.id]} onAction={onAction} onRestore={onRestore} onLongPress={onLongPress} pinned={!!(pins && pins.includes(action.id))} />
       ))}
       <span className="table-bubble-sep" />
       <button
@@ -116,13 +117,14 @@ export function MarkChips({ editor, ctx, onAction, onLongPress, pins }) {
         aria-label={t('toolbar.link')}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => {
+          if (onRestore) onRestore();
           Promise.resolve(insertLink(editor, ctx)).catch(() => ctx.notify('toast.networkError', 'error'));
           if (onAction) onAction({ id: 'link' });
         }}
       >
         {t('bubble.link')}
       </button>
-      {CLEAR_ACTION && <ActionChip action={CLEAR_ACTION} editor={editor} ctx={ctx} onAction={onAction} onLongPress={onLongPress} pinned={!!(pins && pins.includes(CLEAR_ACTION.id))} />}
+      {CLEAR_ACTION && <ActionChip action={CLEAR_ACTION} editor={editor} ctx={ctx} onAction={onAction} onRestore={onRestore} onLongPress={onLongPress} pinned={!!(pins && pins.includes(CLEAR_ACTION.id))} />}
     </>
   );
 }

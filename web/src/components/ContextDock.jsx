@@ -9,7 +9,10 @@
  * actions the old toolbar owned, and the layout tools (preview, outline,
  * focus, save) that used to live in the header. A search field at the top
  * of the popover (Wave 11) filters every registry action by its translated
- * label. Everything runs through
+ * label. Typing `/` at line start (or the Insert chip) opens the insert
+ * palette as a mode inside this popover (Wave 13). A non-empty selection
+ * is saved on open and restored before any chip runs, so a touch tap can
+ * never collapse it first. Everything runs through
  * the shared action registry (editor-actions.js) — this component only picks
  * *which* actions show. The old toolbar row is gone; this is now the only
  * formatting surface besides the transient selection bubble.
@@ -34,6 +37,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Popover from './Popover.jsx';
 import { ActionChip, MarkChips } from './SelectionBubble.jsx';
+import InsertPalette from './InsertPalette.jsx';
 import {
   TEXT_STYLE_ACTIONS,
   LIST_ACTIONS,
@@ -191,6 +195,7 @@ export function snapFromPoint(point, paneRect, circle) {
  *   editor: object|null,
  *   ctx: object,
  *   onOpenCsvWizard?: () => void,
+ *   onPaletteRef?: (fn: () => void) => void,
  *   disabled?: boolean,
  *   onStateChange?: (state: string) => void,
  *   onOpenTools?: () => void,
@@ -216,6 +221,7 @@ export default function ContextDock({
   onToggleOutline,
   outlineOpen = false,
   onToggleFocus,
+  onPaletteRef,
   onSaveDraft,
   dirty = false,
   saving = false,
@@ -223,6 +229,9 @@ export default function ContextDock({
   const { t } = useI18n();
   const [state, setState] = useState(() => detectContext(editor));
   const [open, setOpen] = useState(false);
+  const [paletteMode, setPaletteMode] = useState(false);
+  const savedSelRef = useRef(null);
+  const paletteOpenRef = useRef(null);
   const [query, setQuery] = useState('');
   const [pins, setPins] = useState(loadPins);
   const [hintState, setHintState] = useState(null);
@@ -256,11 +265,38 @@ export default function ContextDock({
     };
   }, [editor, onStateChange]);
 
+  // Wave 13: a touch tap on the dock/hint can collapse the editor selection
+  // before the popover opens (marks then silently no-op on Android). Save
+  // the range on open and restore it before any action runs.
+  const saveSelection = () => {
+    if (!editor) return;
+    const { from, to } = editor.state.selection;
+    savedSelRef.current = from !== to ? { from, to } : null;
+  };
+  const restoreSelection = () => {
+    const saved = savedSelRef.current;
+    if (!editor || !saved) return;
+    const { doc } = editor.state;
+    const from = Math.max(1, Math.min(saved.from, doc.content.size));
+    const to = Math.max(from, Math.min(saved.to, doc.content.size));
+    editor.commands.setTextSelection({ from, to });
+  };
+  const openDock = (asPalette = false) => {
+    saveSelection();
+    setPaletteMode(asPalette);
+    setOpen(true);
+  };
+  const closeDock = () => { setOpen(false); setPaletteMode(false); };
+  paletteOpenRef.current = () => openDock(true);
+  useEffect(() => {
+    if (onPaletteRef) onPaletteRef(paletteOpenRef.current);
+  }, [onPaletteRef]);
+
   // A context change makes an open popover stale — close it, except in the
   // selection state where marks are meant to be tapped repeatedly. The
   // one-time hint for a state shows until it is tapped (or context moves on).
   useEffect(() => {
-    if (state !== 'selection') setOpen(false);
+    if (state !== 'selection') { setOpen(false); setPaletteMode(false); }
     if (HINT_STATES.includes(state)) {
       let seen = true;
       try { seen = !!localStorage.getItem(`tfr-hint-dock-${state}`); } catch {}
@@ -324,6 +360,7 @@ export default function ContextDock({
   }, [btnEl]);
 
   const onDockPointerDown = (event) => {
+    event.preventDefault();
     dragRef.current = {
       startX: event.clientX, startY: event.clientY,
       lastX: event.clientX, lastY: event.clientY, moved: false,
@@ -332,7 +369,7 @@ export default function ContextDock({
 
   const onDockClick = () => {
     if (suppressClickRef.current) { suppressClickRef.current = false; return; }
-    setOpen((v) => !v);
+    if (open) closeDock(); else openDock(false);
   };
 
   const onDockDoubleClick = () => {
@@ -378,7 +415,7 @@ export default function ContextDock({
     });
   };
 
-  const runAndClose = () => setOpen(false);
+  const runAndClose = () => { restoreSelection(); closeDock(); };
   const Icon = STATE_ICON[state] || WandIcon;
 
   // Direct (menu-less) actions the old toolbar owned: table / link / formula.
@@ -403,7 +440,7 @@ export default function ContextDock({
   ].filter(Boolean);
 
   // ── per-state action lists, straight from the shared registry ──
-  const insertTable = EXTRA_ACTIONS.find((a) => a.id === 'insertTable');
+  const insertTableAction = EXTRA_ACTIONS.find((a) => a.id === 'insertTable');
   const captionAction = MEDIA_ACTIONS.find((a) => a.id === 'caption');
   const blockOps = ['duplicateBlock', 'moveBlockUp', 'moveBlockDown', 'deleteBlock']
     .map((id) => EXTRA_ACTIONS.find((a) => a.id === id))
@@ -426,7 +463,7 @@ export default function ContextDock({
   const stateActions = () => {
     switch (state) {
       case 'empty':
-        return [...MEDIA_ACTIONS.filter((a) => a.id !== 'caption'), insertTable, FORMULA_ACTION].filter(Boolean);
+        return [...MEDIA_ACTIONS.filter((a) => a.id !== 'caption'), insertTableAction, FORMULA_ACTION].filter(Boolean);
       case 'block':
         return [...flatTextStyles(), ...LIST_ACTIONS, ...blockOps];
       case 'table':
@@ -457,7 +494,8 @@ export default function ContextDock({
             action={a}
             editor={editor}
             ctx={ctx}
-            onAction={extra.onAction}
+            onAction={extra.onAction ? (action) => { restoreSelection(); extra.onAction(action); } : undefined}
+            onRestore={restoreSelection}
             onLongPress={togglePin}
             pinned={pins.includes(a.id)}
             showLabel
@@ -466,7 +504,18 @@ export default function ContextDock({
     </div>
   );
 
-  const popoverBody = (
+  const runPaletteAction = (action) => {
+    restoreSelection();
+    Promise.resolve(action.run(editor, ctx)).catch(() => ctx.notify('toast.networkError', 'error'));
+    closeDock();
+  };
+
+  const popoverBody = paletteMode ? (
+    <>
+      <div className="dock-head">{t('dock.insert')}</div>
+      <InsertPalette editor={editor} onRun={runPaletteAction} onBack={() => setPaletteMode(false)} />
+    </>
+  ) : (
     <>
       <div className="dock-head">{t(`dock.${state}`)}</div>
       <div className="dock-search">
@@ -489,6 +538,17 @@ export default function ContextDock({
       ) : (<>
       {pinHint && <div className="dock-pin-hint">{t('dock.pinHint')}</div>}
       <div className="sb-row dock-history">
+        <button
+          type="button"
+          className="sb-btn"
+          title={t('dock.insert')}
+          aria-label={t('dock.insert')}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => setPaletteMode(true)}
+        >
+          <WandIcon size={16} />
+          <span className="sb-label">{t('dock.insert')}</span>
+        </button>
         <button
           type="button"
           className="sb-btn"
@@ -590,7 +650,7 @@ export default function ContextDock({
       )}
       {state === 'selection' && (
         <div className="sb-row">
-          <MarkChips editor={editor} ctx={ctx} onLongPress={togglePin} pins={pins} />
+          <MarkChips editor={editor} ctx={ctx} onAction={runAndClose} onRestore={restoreSelection} onLongPress={togglePin} pins={pins} />
         </div>
       )}
       {state === 'block' && (
@@ -654,7 +714,7 @@ export default function ContextDock({
     <>
       <div className="context-dock" style={dockStyle}>
         {showHint && (
-          <button type="button" className="dock-hint" onClick={() => { setHintState(null); setOpen(true); }}>
+          <button type="button" className="dock-hint" onPointerDown={(e) => e.preventDefault()} onClick={() => { setHintState(null); openDock(false); }}>
             {t(`dock.hint.${state}`)}
           </button>
         )}
@@ -674,7 +734,7 @@ export default function ContextDock({
           <Icon size={22} />
         </button>
       </div>
-      <Popover anchorEl={btnEl} open={open} onClose={() => setOpen(false)} align="end" placement="top" className="dock-popover">
+      <Popover anchorEl={btnEl} open={open} onClose={closeDock} align="end" placement="top" className="dock-popover">
         {popoverBody}
       </Popover>
     </>

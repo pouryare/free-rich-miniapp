@@ -204,3 +204,12 @@
   background: var(--outline);
   margin: 0 2px;
 }
+
+/* Wave 13: insert palette embedded in the dock popover */
+.dock-popover .palette-list { max-height: 260px; overflow-y: auto; }
+.palette { display: flex; flex-direction: column; min-width: 240px; }
+.palette-search { display: flex; align-items: center; gap: 6px; padding: 6px 8px; }
+.palette-search input { flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid rgba(128,128,128,.35); border-radius: 8px; background: transparent; color: inherit; font-size: 13px; }
+.palette-back { border: 0; background: transparent; color: inherit; font-size: 20px; line-height: 1; padding: 2px 6px; cursor: pointer; }
+.palette-list { overflow-y: auto; }
+.palette-empty { padding: 10px; font-size: 12px; opacity: .7; }

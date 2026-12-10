@@ -14,7 +14,7 @@ import { useI18n } from '../i18n/index.js';
 /**
  * @param {{ editor: object|null, onRun: (action: object) => void }} props
  */
-export default function InsertPalette({ editor, onRun }) {
+export default function InsertPalette({ editor, onRun, onBack }) {
   const { t } = useI18n();
   const [query, setQuery] = useState('');
   const actions = useMemo(() => allActions(), []);
@@ -23,6 +23,9 @@ export default function InsertPalette({ editor, onRun }) {
   return (
     <div className="palette">
       <div className="palette-search">
+        {onBack && (
+          <button type="button" className="palette-back" onMouseDown={(e) => e.preventDefault()} onClick={onBack} aria-label={t('dock.insert')}>‹</button>
+        )}
         <SearchIcon size={16} />
         <input
           type="text"

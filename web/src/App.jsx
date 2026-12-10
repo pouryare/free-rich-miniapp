@@ -757,6 +757,7 @@ function Shell({ lang, onLangChange }) {
               onToggleOutline={() => setOutlineOpen((v) => !v)}
               outlineOpen={outlineOpen}
               onToggleFocus={() => setFocusMode(true)}
+              onPaletteRef={(fn) => { paletteRef.current = fn; }}
               onSaveDraft={() => saveDraft()}
               dirty={dirty && charCount > 0}
               saving={savingDraft}
@@ -815,7 +816,6 @@ function Shell({ lang, onLangChange }) {
           onOpenSchedule={() => setToolsOpen(true)}
           onApplyPreset={applyPreset}
           onClear={handleClear}
-          onPaletteRef={(fn) => { paletteRef.current = fn; }}
         />
       )}
 
